@@ -11,6 +11,8 @@
 		"dev": "node --watch src/server.js"
 	},
 	"dependencies": {
+		"marked": "^18.2.1",
+		"sanitize-html": "^2.18.2",
 		"yaml": "^2.8.1"
 	}
 }

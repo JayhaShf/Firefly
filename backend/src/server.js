@@ -33,6 +33,7 @@ import {
 	rowToPost,
 	serializePostFile,
 } from "./posts.js";
+import { buildArticlePreview } from "./preview.js";
 import { createRepoClient } from "./repo.js";
 import {
 	SETTING_KEYS,
@@ -429,6 +430,13 @@ async function handleRequest(req, res) {
 			const row = db.getPost(filePath);
 			if (!row) throw new HttpError(404, "文章不存在");
 			sendJson(res, 200, { post: rowToPost(row) });
+			return;
+		}
+
+		if (pathname === "/api/preview/article" && method === "POST") {
+			const body = await readBody(req, config.maxBodyBytes);
+			const preview = buildArticlePreview(body.content);
+			sendJson(res, 200, { ok: true, ...preview });
 			return;
 		}
 

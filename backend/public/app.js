@@ -481,6 +481,8 @@ const state = {
 	assetEpoch: Date.now(),
 	sync: null,
 	syncModal: null,
+	previewModal: null,
+	previewKeyHandler: null,
 	tab: "posts",
 	dirty: false,
 	settingsDraft: {},
@@ -1090,6 +1092,7 @@ function switchTab(tabId) {
 	state.currentPost = null;
 	state.postDraft = null;
 	state.postLoading = false;
+	state.settingsDraft = {};
 	renderContent();
 }
 
@@ -2180,6 +2183,18 @@ function renderSettingsEditor(key) {
 	});
 	const form = el("div", { class: "settings-form" });
 	form.append(renderSettingSections(draft, key, notifyDirty));
+	const headerActions = el("div", { class: "actions" });
+	if (PREVIEWABLE_SETTING_TABS.has(key)) {
+		headerActions.append(
+			el("button", {
+				type: "button",
+				class: "btn",
+				text: "预览效果",
+				on: { click: () => openSettingsPreview(key) },
+			}),
+		);
+	}
+	headerActions.append(dirtyBadge, reloadBtn, saveBtn);
 	const panel = el(
 		"div",
 		{ class: "panel" },
@@ -2192,10 +2207,13 @@ function renderSettingsEditor(key) {
 				el("h2", { text: title }),
 				el("p", {
 					class: "muted",
-					text: "修改后点击保存，会写入 src/config/generated/ 并加入同步列表；点击右上角「立即同步」后推送到 GitHub。",
+					text:
+						PREVIEWABLE_SETTING_TABS.has(key) || key === "footer"
+							? "修改后点击「预览效果」可查看当前草稿（未保存也可预览）；保存后加入同步列表，点击右上角「立即同步」后推送到 GitHub。"
+							: "修改后点击保存，会写入 src/config/generated/ 并加入同步列表；点击右上角「立即同步」后推送到 GitHub。",
 				}),
 			),
-			el("div", { class: "actions" }, dirtyBadge, reloadBtn, saveBtn),
+			headerActions,
 		),
 		form,
 	);
@@ -2258,13 +2276,717 @@ function renderFooterEditor() {
 				el("h2", { text: "页脚 HTML" }),
 				el("p", {
 					class: "muted",
-					text: "写入 src/config/FooterConfig.html，保存后加入同步列表；可以放备案号、链接等自定义 HTML。",
+					text: "写入 src/config/FooterConfig.html，保存后加入同步列表；可点击「预览效果」沙盒渲染当前草稿。",
 				}),
 			),
-			el("div", { class: "actions" }, dirtyBadge, saveBtn),
+			el(
+				"div",
+				{ class: "actions" },
+				el("button", {
+					type: "button",
+					class: "btn",
+					text: "预览效果",
+					on: { click: openFooterPreview },
+				}),
+				dirtyBadge,
+				saveBtn,
+			),
 		),
 		el("div", { class: "field" }, textarea),
 	);
+}
+
+// ── Preview modal ─────────────────────────────────────
+
+const PREVIEWABLE_SETTING_TABS = new Set([
+	"site",
+	"wallpaper",
+	"announcement",
+	"profile",
+]);
+
+function closePreviewModal() {
+	if (state.previewKeyHandler) {
+		document.removeEventListener("keydown", state.previewKeyHandler);
+		state.previewKeyHandler = null;
+	}
+	if (state.previewModal) {
+		state.previewModal.remove();
+		state.previewModal = null;
+	}
+}
+
+function openPreviewModal({ title, subtitle = "", className = "" }) {
+	closePreviewModal();
+	const toolbarHost = el("div", { class: "preview-head-actions" });
+	const closeBtn = el("button", {
+		type: "button",
+		class: "btn",
+		text: "关闭",
+		on: { click: closePreviewModal },
+	});
+	toolbarHost.append(closeBtn);
+	const bodyEl = el("div", { class: "preview-body" });
+	const dialog = el(
+		"div",
+		{ class: `crop-dialog preview-dialog ${className}`.trim() },
+		el(
+			"div",
+			{ class: "crop-head preview-head" },
+			el(
+				"div",
+				{},
+				el("h3", { text: title }),
+				subtitle
+					? el("div", { class: "muted small preview-subtitle", text: subtitle })
+					: null,
+			),
+			toolbarHost,
+		),
+		bodyEl,
+	);
+	const modal = el("div", { class: "crop-modal preview-modal" }, dialog);
+	modal.addEventListener("click", (event) => {
+		if (event.target === modal) closePreviewModal();
+	});
+	state.previewModal = modal;
+	state.previewKeyHandler = (event) => {
+		if (event.key === "Escape") closePreviewModal();
+	};
+	document.addEventListener("keydown", state.previewKeyHandler);
+	document.body.append(modal);
+	return { dialog, bodyEl, toolbarHost };
+}
+
+function resolvedSiteMode(site) {
+	const mode = site?.themeColor?.defaultMode || "system";
+	if (mode === "light" || mode === "dark") return mode;
+	return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function previewHue(site) {
+	const hue = Number(site?.themeColor?.hue);
+	return Number.isFinite(hue) ? hue : 165;
+}
+
+function buildPreviewSurface(site, mode, className = "") {
+	const surface = el("div", {
+		class: `preview-surface ${className}`.trim(),
+		dataset: { theme: mode },
+	});
+	surface.style.setProperty("--theme-hue", String(previewHue(site)));
+	return surface;
+}
+
+function buildPreviewModeToggle(surface, initialMode) {
+	const lightBtn = el("button", {
+		type: "button",
+		class: "btn small",
+		text: "亮色预览",
+	});
+	const darkBtn = el("button", {
+		type: "button",
+		class: "btn small",
+		text: "深色预览",
+	});
+	const setMode = (mode) => {
+		surface.dataset.theme = mode;
+		lightBtn.classList.toggle("primary", mode === "light");
+		darkBtn.classList.toggle("primary", mode === "dark");
+	};
+	lightBtn.addEventListener("click", () => setMode("light"));
+	darkBtn.addEventListener("click", () => setMode("dark"));
+	setMode(initialMode);
+	return el("div", { class: "preview-mode-toggle" }, lightBtn, darkBtn);
+}
+
+function firstPreviewImage(list) {
+	const values = Array.isArray(list) ? list : [list];
+	for (const item of values) {
+		if (typeof item !== "string" || !item) continue;
+		const mapped = previewSrc(item);
+		if (mapped) return mapped;
+		if (/^https?:\/\//i.test(item)) return item;
+	}
+	return null;
+}
+
+function previewLogoNode(site) {
+	const logo = site?.navbar?.logo || {};
+	const wrapper = el("div", { class: "pv-logo" });
+	if (logo.type === "icon") {
+		wrapper.append(
+			el("span", {
+				class: "pv-logo-icon",
+				text: logo.value || logo.alt || "🍀",
+			}),
+		);
+		return wrapper;
+	}
+	const mapLogo = (value) => {
+		if (!value) return null;
+		if (logo.type === "url" && /^https?:\/\//i.test(value)) return value;
+		return previewSrc(value);
+	};
+	const lightSrc = mapLogo(logo.value);
+	const darkSrc = mapLogo(logo.valueDark) || lightSrc;
+	if (!lightSrc && !darkSrc) {
+		wrapper.append(
+			el("span", { class: "pv-logo-icon", text: logo.alt || "🍀" }),
+		);
+		return wrapper;
+	}
+	const addLogoImage = (className, src) => {
+		if (!src) return;
+		const img = el("img", {
+			class: className,
+			src,
+			alt: logo.alt || "Logo",
+		});
+		img.addEventListener("error", () => img.remove());
+		wrapper.append(img);
+	};
+	addLogoImage("pv-logo-light", lightSrc);
+	addLogoImage("pv-logo-dark", darkSrc);
+	return wrapper;
+}
+
+function previewIconNode(icon, fallback = "•") {
+	if (!icon) return null;
+	const name = String(icon).trim();
+	if (!name) return null;
+	if (/^https?:\/\//i.test(name) || /^data:image\//i.test(name)) {
+		return el("img", {
+			class: "pv-icon-img",
+			src: previewSrc(name) || name,
+			alt: "",
+		});
+	}
+	const match = /^([a-z0-9-]+):([a-z0-9-]+)$/i.exec(name);
+	if (match) {
+		const placeholder = el("span", {
+			class: "pv-icon-text",
+			text: fallback || "•",
+		});
+		const img = el("img", {
+			class: "pv-icon-img",
+			alt: "",
+		});
+		img.addEventListener("load", () => {
+			placeholder.replaceWith(img);
+		});
+		img.src = `https://api.iconify.design/${encodeURIComponent(match[1])}/${encodeURIComponent(match[2])}.svg`;
+		return placeholder;
+	}
+	return el("span", { class: "pv-icon-text", text: name });
+}
+
+function rewritePreviewContent(root) {
+	for (const img of root.querySelectorAll("img")) {
+		const original = img.getAttribute("src") || "";
+		const mapped = previewSrc(original);
+		if (mapped) {
+			img.setAttribute("src", mapped);
+		} else if (original) {
+			img.replaceWith(
+				el("span", {
+					class: "pv-image-missing",
+					text: `[图片：${img.getAttribute("alt") || original}]`,
+				}),
+			);
+		}
+	}
+	for (const link of root.querySelectorAll("a[href]")) {
+		const href = link.getAttribute("href") || "";
+		if (/^(https?:|mailto:|tel:|#)/i.test(href)) continue;
+		link.setAttribute("title", `预览中不跳转：${href}`);
+		link.setAttribute("href", "#");
+	}
+}
+
+function buildArticlePreview(post, previewResult, site, mode) {
+	const surface = buildPreviewSurface(site, mode, "article-preview");
+	const coverSrc = post.image ? previewSrc(post.image) : null;
+	if (coverSrc) {
+		const cover = el("div", { class: "article-preview-cover" });
+		cover.style.backgroundImage = `url(${JSON.stringify(coverSrc)})`;
+		surface.append(cover);
+	}
+	const sheet = el("div", {
+		class: `article-preview-sheet ${coverSrc ? "has-cover" : "no-cover"}`,
+	});
+	const badges = el("div", { class: "article-preview-badges" });
+	if (post.draft)
+		badges.append(el("span", { class: "pv-badge warn", text: "草稿" }));
+	if (post.pinned)
+		badges.append(el("span", { class: "pv-badge accent", text: "置顶" }));
+	if (post.category) {
+		badges.append(
+			el("span", { class: "pv-badge accent", text: post.category }),
+		);
+	}
+	for (const tag of post.tags || []) {
+		badges.append(el("span", { class: "pv-badge", text: `#${tag}` }));
+	}
+	if (badges.childNodes.length) sheet.append(badges);
+	sheet.append(
+		el("h1", {
+			class: "article-preview-title",
+			text: post.title || "未填写标题",
+		}),
+	);
+	const metaParts = [post.published || "未设置日期"];
+	if (post.lang) metaParts.push(post.lang);
+	if (previewResult.readingMinutes) {
+		metaParts.push(`${previewResult.readingMinutes} 分钟阅读`);
+	}
+	if (previewResult.wordCount) {
+		metaParts.push(`${previewResult.wordCount} 字`);
+	}
+	sheet.append(
+		el("div", { class: "article-preview-meta", text: metaParts.join(" · ") }),
+	);
+	if (post.description) {
+		sheet.append(
+			el("p", { class: "article-preview-desc", text: post.description }),
+		);
+	}
+	const content = el("div", { class: "preview-prose" });
+	if (previewResult.html) {
+		content.innerHTML = previewResult.html;
+		rewritePreviewContent(content);
+	} else {
+		content.append(el("div", { class: "pv-empty", text: "暂无正文内容" }));
+	}
+	sheet.append(content);
+	surface.append(sheet);
+	surface.append(
+		el("div", { class: "article-preview-footer", text: "— 预览结束 —" }),
+	);
+	return surface;
+}
+
+async function openArticlePreview(post) {
+	const { bodyEl, toolbarHost } = openPreviewModal({
+		title: "文章预览",
+		subtitle: "使用当前编辑内容渲染，未保存草稿也可预览；不会写入仓库",
+		className: "article-preview-dialog",
+	});
+	bodyEl.append(
+		el("div", { class: "loading-inline", text: "正在渲染文章预览…" }),
+	);
+	try {
+		const result = await api("/api/preview/article", {
+			method: "POST",
+			body: { content: post.content || "" },
+		});
+		const site = state.settings.site || {};
+		const mode = resolvedSiteMode(site);
+		const surface = buildArticlePreview(post, result, site, mode);
+		bodyEl.replaceChildren(surface);
+		toolbarHost.prepend(buildPreviewModeToggle(surface, mode));
+	} catch (error) {
+		bodyEl.replaceChildren(
+			el("div", { class: "empty-state", text: `预览失败：${error.message}` }),
+		);
+	}
+}
+
+async function previewPostFromList(path) {
+	try {
+		const { post } = await api(`/api/post?path=${encodeURIComponent(path)}`);
+		await openArticlePreview(post);
+	} catch (error) {
+		toast(error.message, "error", 5500);
+	}
+}
+
+function announcementTypeColor(type) {
+	return (
+		{
+			info: "#38bdf8",
+			warning: "#f59e0b",
+			success: "#10b981",
+			error: "#ef4444",
+		}[type] || "var(--pv-accent)"
+	);
+}
+
+function buildAnnouncementCard(config = {}) {
+	const card = el("div", { class: "pv-announcement" });
+	card.style.borderLeftColor = announcementTypeColor(config.type);
+	if (config.closable !== false) {
+		card.append(el("span", { class: "pv-announcement-close", text: "×" }));
+	}
+	const head = el("div", { class: "pv-announcement-head" });
+	const icon = previewIconNode(config.icon, config.title || "公告");
+	if (icon) head.append(icon);
+	if (config.title) head.append(el("strong", { text: config.title }));
+	if (head.childNodes.length) card.append(head);
+	if (config.content) {
+		card.append(
+			el("div", { class: "pv-announcement-content", text: config.content }),
+		);
+	}
+	if (config.link?.enable && config.link?.text) {
+		card.append(
+			el("span", {
+				class: "pv-announcement-link",
+				text: `${config.link.text} →`,
+			}),
+		);
+	}
+	return card;
+}
+
+function buildSitePreviewNavbar(site) {
+	const align = site?.navbar?.menuAlign === "left" ? "left" : "center";
+	const navbar = el("header", { class: "pv-navbar" });
+	const inner = el("div", {
+		class:
+			`pv-navbar-inner align-${align} ${site?.navbar?.widthFull ? "full" : ""}`.trim(),
+	});
+	const brand = el("div", { class: "pv-brand" });
+	brand.append(
+		previewLogoNode(site),
+		el("span", {
+			class: "pv-brand-title",
+			text: site?.navbar?.title || site?.title || "站点标题",
+		}),
+	);
+	const menu = el("div", { class: "pv-menu" });
+	for (const item of ["首页", "文章", "分类", "标签", "友链", "关于"]) {
+		menu.append(
+			el("span", {
+				class: item === "首页" ? "active" : "",
+				text: item,
+			}),
+		);
+	}
+	inner.append(brand, menu);
+	navbar.append(inner);
+	return navbar;
+}
+
+function buildSitePreviewHero(site, wallpaper) {
+	const mode = wallpaper?.mode || "banner";
+	if (mode === "none") return el("div", { class: "pv-hero-none" });
+	const hero = el("section", { class: `pv-hero pv-hero-${mode}` });
+	const src =
+		firstPreviewImage(wallpaper?.src?.desktop) ||
+		firstPreviewImage(wallpaper?.src?.mobile);
+	if (src) {
+		hero.style.backgroundImage = `linear-gradient(rgba(8, 20, 16, 0.28), rgba(8, 20, 16, 0.38)), url(${JSON.stringify(src)})`;
+	}
+	const homeText = wallpaper?.common?.homeText || {};
+	if (homeText.enable !== false) {
+		const content = el("div", { class: "pv-hero-content" });
+		if (mode === "overlay") content.classList.add("overlay-card");
+		content.append(
+			el("h1", {
+				class: "pv-hero-title",
+				text: homeText.title || site?.title || "站点标题",
+			}),
+		);
+		const subtitle = Array.isArray(homeText.subtitle)
+			? homeText.subtitle[0]
+			: homeText.subtitle;
+		if (subtitle) {
+			content.append(el("p", { class: "pv-hero-subtitle", text: subtitle }));
+		}
+		if (
+			homeText.linksEnable !== false &&
+			Array.isArray(homeText.links) &&
+			homeText.links.length
+		) {
+			const links = el("div", { class: "pv-hero-links" });
+			for (const link of homeText.links.slice(0, 4)) {
+				const item = el("span", { class: "pv-hero-link" });
+				const icon = previewIconNode(link.icon, link.name || "•");
+				if (icon) item.append(icon);
+				if (link.showName !== false && link.name) {
+					item.append(el("span", { text: link.name }));
+				}
+				links.append(item);
+			}
+			content.append(links);
+		}
+		hero.append(content);
+	}
+	return hero;
+}
+
+function buildPreviewPostCard(item, site, metaCfg, statsCfg) {
+	const layout = site?.postListLayout?.defaultMode === "grid" ? "grid" : "list";
+	const hasCover = Boolean(item.image);
+	const card = el("article", {
+		class:
+			`pv-post-card ${hasCover ? "has-cover" : "no-cover"} ${site?.card?.border ? "card-border" : ""} ${site?.card?.followTheme ? "follow-theme" : ""}`.trim(),
+	});
+	const cover = el("div", { class: "pv-post-cover" });
+	const coverSrc = firstPreviewImage(item.image);
+	if (coverSrc) {
+		cover.style.backgroundImage = `url(${JSON.stringify(coverSrc)})`;
+	} else {
+		cover.classList.add("placeholder");
+		cover.append(el("span", { text: item.category || "文章" }));
+	}
+	const content = el("div", { class: "pv-post-content" });
+	content.append(el("h3", { class: "pv-post-title", text: item.title }));
+	const meta = el("div", { class: "pv-post-meta" });
+	if (metaCfg.showPublished !== false) {
+		meta.append(el("span", { text: item.published || "未设置日期" }));
+	}
+	if (metaCfg.showCategory !== false && item.category) {
+		meta.append(el("span", { text: item.category }));
+	}
+	if (metaCfg.showTags !== false && metaCfg.tagCount !== 0) {
+		const tags =
+			metaCfg.tagCount > 0 ? item.tags.slice(0, metaCfg.tagCount) : item.tags;
+		for (const tag of tags) {
+			meta.append(el("span", { class: "pv-tag", text: `#${tag}` }));
+		}
+	}
+	content.append(meta);
+	const desc = el("p", { class: "pv-post-desc", text: item.description });
+	const lines = Number(site?.postListLayout?.descriptionLines);
+	if (Number.isFinite(lines) && lines > 0) {
+		desc.style.setProperty("-webkit-line-clamp", String(lines));
+	}
+	content.append(desc);
+	const stats = el("div", { class: "pv-post-stats" });
+	if (statsCfg.showWords) stats.append(el("span", { text: "约 1200 字" }));
+	if (statsCfg.showReadingTime) stats.append(el("span", { text: "约 5 分钟" }));
+	if (stats.childNodes.length) content.append(stats);
+	if (site?.postListLayout?.tagsPosition === "bottom" && item.tags?.length) {
+		const bottom = el("div", {
+			class: `pv-post-bottom-tags ${site.postListLayout.tagsBottomStyle === "text" ? "text" : "chip"}`,
+		});
+		for (const tag of item.tags.slice(0, 5)) {
+			bottom.append(el("span", { text: `#${tag}` }));
+		}
+		content.append(bottom);
+	}
+	const inner = el("div", { class: "pv-post-inner" });
+	if (layout === "grid" || hasCover) {
+		if (layout === "list" && site?.postListLayout?.coverPosition === "left") {
+			inner.append(cover, content);
+		} else if (layout === "list") {
+			inner.append(content, cover);
+		} else {
+			inner.append(cover, content);
+		}
+	} else {
+		inner.append(content);
+	}
+	card.append(inner);
+	return card;
+}
+
+function buildSitePreviewMain(site, announcement) {
+	const main = el("main", { class: "pv-main" });
+	if (announcement && (announcement.title || announcement.content)) {
+		main.append(buildAnnouncementCard(announcement));
+	}
+	if (site?.categoryBar) {
+		const bar = el("div", { class: "pv-category-bar" });
+		for (const name of ["全部", "技术", "生活", "随笔"]) {
+			bar.append(
+				el("span", {
+					class:
+						`pv-category ${name === "全部" ? "active" : ""} ${site.categoryStyle === "pill" ? "pill" : ""}`.trim(),
+					text: name,
+				}),
+			);
+		}
+		main.append(bar);
+	}
+	const layout = site?.postListLayout?.defaultMode === "grid" ? "grid" : "list";
+	const list = el("div", {
+		class: `pv-post-list pv-post-list-${layout} cover-${site?.postListLayout?.coverPosition === "left" ? "left" : "right"}`,
+	});
+	const samples = state.posts?.length
+		? state.posts.slice(0, 4).map((post) => ({
+				title: post.title || "未命名文章",
+				description:
+					post.description ||
+					"这里展示文章摘要的排版效果，实际内容以文章描述为准。",
+				category: post.category || "技术",
+				tags: (post.tags || []).slice(0, 3),
+				published: post.published || "2026-12-20",
+				image: post.image || "",
+			}))
+		: [
+				{
+					title: "示例文章标题",
+					description:
+						"这里是文章摘要的预览效果，可以在文章管理中查看真实文章。",
+					category: "技术",
+					tags: ["Astro", "Firefly"],
+					published: currentDateString(),
+					image: "",
+				},
+				{
+					title: "第二篇示例文章",
+					description:
+						"列表与网格布局、封面位置、标签位置都会跟随站点设置变化。",
+					category: "生活",
+					tags: ["随笔"],
+					published: currentDateString(),
+					image: "",
+				},
+			];
+	const metaCfg = site?.postListLayout?.meta || {};
+	const statsCfg = site?.postListLayout?.stats || {};
+	for (const item of samples) {
+		list.append(buildPreviewPostCard(item, site, metaCfg, statsCfg));
+	}
+	main.append(list);
+	return main;
+}
+
+function openSitePreview() {
+	const site = structuredClone(
+		state.settingsDraft.site || state.settings.site || {},
+	);
+	const wallpaper = structuredClone(
+		state.settingsDraft.wallpaper || state.settings.wallpaper || {},
+	);
+	const announcement =
+		state.settingsDraft.announcement || state.settings.announcement;
+	const mode = resolvedSiteMode(site);
+	const { bodyEl, toolbarHost } = openPreviewModal({
+		title: "站点首页预览",
+		subtitle: "使用当前编辑中的设置（亮/暗模式与资源实时切换），不会修改仓库",
+		className: "site-preview-dialog",
+	});
+	const surface = buildPreviewSurface(site, mode, "site-preview");
+	surface.append(buildSitePreviewNavbar(site));
+	surface.append(buildSitePreviewHero(site, wallpaper));
+	surface.append(buildSitePreviewMain(site, announcement));
+	surface.append(
+		el("footer", {
+			class: "pv-footer",
+			text: `© ${new Date().getFullYear()} ${site?.title || "我的博客"} · 预览效果`,
+		}),
+	);
+	bodyEl.replaceChildren(surface);
+	toolbarHost.prepend(buildPreviewModeToggle(surface, mode));
+}
+
+function openAnnouncementPreview() {
+	const config =
+		state.settingsDraft.announcement || state.settings.announcement || {};
+	const site = state.settings.site || {};
+	const mode = resolvedSiteMode(site);
+	const { bodyEl, toolbarHost } = openPreviewModal({
+		title: "公告预览",
+		subtitle: "使用当前编辑中的公告配置",
+		className: "site-preview-dialog",
+	});
+	const surface = buildPreviewSurface(site, mode, "site-preview");
+	const wrap = el("div", { class: "pv-widget-wrap" });
+	wrap.append(buildAnnouncementCard(config));
+	surface.append(wrap);
+	bodyEl.replaceChildren(surface);
+	toolbarHost.prepend(buildPreviewModeToggle(surface, mode));
+}
+
+function openProfilePreview() {
+	const profile = state.settingsDraft.profile || state.settings.profile || {};
+	const site = state.settings.site || {};
+	const mode = resolvedSiteMode(site);
+	const { bodyEl, toolbarHost } = openPreviewModal({
+		title: "个人资料预览",
+		subtitle: "使用当前编辑中的个人资料",
+		className: "site-preview-dialog",
+	});
+	const surface = buildPreviewSurface(site, mode, "site-preview");
+	const avatarSrc = profile.avatar ? previewSrc(profile.avatar) : null;
+	const avatar = el("div", { class: "pv-profile-avatar" });
+	const fallbackInitial = (profile.name || "?").trim().charAt(0) || "?";
+	if (avatarSrc) {
+		const avatarImg = el("img", {
+			src: avatarSrc,
+			alt: profile.name || "头像",
+		});
+		avatarImg.addEventListener("error", () => {
+			avatarImg.replaceWith(el("span", { text: fallbackInitial }));
+		});
+		avatar.append(avatarImg);
+	} else {
+		avatar.append(el("span", { text: fallbackInitial }));
+	}
+	const info = el("div", { class: "pv-profile-info" });
+	info.append(
+		el("h2", { text: profile.name || "未填写名字" }),
+		el("p", { class: "pv-profile-bio", text: profile.bio || "暂无简介" }),
+	);
+	const links = el("div", { class: "pv-profile-links" });
+	for (const link of profile.links || []) {
+		const item = el("span", { class: "pv-profile-link" });
+		const icon = previewIconNode(link.icon, link.name || "•");
+		if (icon) item.append(icon);
+		if (link.showName !== false && link.name) {
+			item.append(el("span", { text: link.name }));
+		}
+		links.append(item);
+	}
+	if (links.childNodes.length) info.append(links);
+	const card = el("div", { class: "pv-profile-card" }, avatar, info);
+	const wrap = el("div", { class: "pv-widget-wrap" });
+	wrap.append(card);
+	surface.append(wrap);
+	bodyEl.replaceChildren(surface);
+	toolbarHost.prepend(buildPreviewModeToggle(surface, mode));
+}
+
+function openFooterPreview() {
+	const html = state.settingsDraft.footer ?? state.settings.footer ?? "";
+	const site = state.settings.site || {};
+	const mode = resolvedSiteMode(site);
+	const hue = previewHue(site);
+	const { bodyEl, toolbarHost } = openPreviewModal({
+		title: "页脚 HTML 预览",
+		subtitle: "沙盒渲染，不执行脚本",
+		className: "site-preview-dialog",
+	});
+	const surface = buildPreviewSurface(
+		site,
+		mode,
+		"site-preview footer-preview",
+	);
+	const frame = el("iframe", {
+		class: "pv-footer-frame",
+		title: "页脚预览",
+		sandbox: "",
+	});
+	const textColor = mode === "dark" ? "#95a89f" : "#64726b";
+	frame.setAttribute(
+		"srcdoc",
+		`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;}body{padding:20px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.7;color:${textColor};text-align:center;}a{color:hsl(${hue} 65% 42%);}img{max-width:100%;}</style></head><body>${html}</body></html>`,
+	);
+	surface.append(frame);
+	bodyEl.replaceChildren(surface);
+	toolbarHost.prepend(buildPreviewModeToggle(surface, mode));
+}
+
+function openSettingsPreview(key) {
+	if (key === "site" || key === "wallpaper") {
+		openSitePreview();
+		return;
+	}
+	if (key === "announcement") {
+		openAnnouncementPreview();
+		return;
+	}
+	if (key === "profile") {
+		openProfilePreview();
+		return;
+	}
+	if (key === "footer") {
+		openFooterPreview();
+	}
 }
 
 // ── Posts ─────────────────────────────────────────────
@@ -2398,6 +3120,12 @@ function renderPosts() {
 						el("button", {
 							type: "button",
 							class: "btn small",
+							text: "预览",
+							on: { click: () => previewPostFromList(post.path) },
+						}),
+						el("button", {
+							type: "button",
+							class: "btn small",
 							text: "编辑",
 							on: { click: () => openPostEditor(post.path) },
 						}),
@@ -2424,7 +3152,7 @@ function renderPosts() {
 				el("h2", { text: "文章" }),
 				el("p", {
 					class: "muted",
-					text: "文章保存为 src/content/posts/ 下的 Markdown，保存后加入同步列表；点击右上角「立即同步」后推送到 GitHub。",
+					text: "文章保存为 src/content/posts/ 下的 Markdown，保存后加入同步列表；点击「预览」可先查看文章效果，点击右上角「立即同步」后推送到 GitHub。",
 				}),
 			),
 			el(
@@ -2617,13 +3345,7 @@ function renderPostEditor() {
 		}
 	});
 
-	const saveBtn = el("button", {
-		type: "button",
-		class: "btn primary",
-		text: isCreate ? "创建文章" : "保存文章",
-	});
-	saveBtn.addEventListener("click", async () => {
-		saveBtn.disabled = true;
+	const buildPayload = () => {
 		const payload = {
 			title: draft.title,
 			slug: draft.slug,
@@ -2641,6 +3363,22 @@ function renderPostEditor() {
 			content: draft.content,
 		};
 		if (isCreate) payload.path = draft.path;
+		return payload;
+	};
+	const previewBtn = el("button", {
+		type: "button",
+		class: "btn",
+		text: "预览文章",
+		on: { click: () => openArticlePreview(buildPayload()) },
+	});
+	const saveBtn = el("button", {
+		type: "button",
+		class: "btn primary",
+		text: isCreate ? "创建文章" : "保存文章",
+	});
+	saveBtn.addEventListener("click", async () => {
+		saveBtn.disabled = true;
+		const payload = buildPayload();
 		try {
 			const result = isCreate
 				? await api("/api/posts", { method: "POST", body: payload })
@@ -2683,7 +3421,7 @@ function renderPostEditor() {
 			},
 		},
 	});
-	const actions = [cancelBtn, saveBtn];
+	const actions = [cancelBtn, previewBtn, saveBtn];
 	if (!isCreate && state.currentPost) {
 		actions.unshift(
 			el("button", {
@@ -2795,7 +3533,7 @@ function renderPostEditor() {
 				}),
 				el("p", {
 					class: "muted",
-					text: "Frontmatter 字段与 Markdown 正文一起保存，保存后加入同步列表，点击「立即同步」后推送并部署。",
+					text: "Frontmatter 字段与 Markdown 正文一起保存；点击「预览文章」可查看未保存草稿的渲染效果，保存后加入同步列表并手动同步部署。",
 				}),
 			),
 		),
