@@ -1,6 +1,6 @@
 {
-	"showInNavbar": true,
-	"showInSidebar": true,
+	"showInNavbar": false,
+	"showInSidebar": false,
 	"mode": "local",
 	"volume": 0.7,
 	"playMode": "list",
