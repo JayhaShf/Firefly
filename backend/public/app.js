@@ -369,7 +369,7 @@ function updateSyncUI() {
 	}
 }
 
-function applySyncResult(result) {
+function applySyncResult(result, options = {}) {
 	if (!result) return;
 	if (state.sync) {
 		if (typeof result.pending === "number") state.sync.pending = result.pending;
@@ -384,7 +384,7 @@ function applySyncResult(result) {
 			"warn",
 			6500,
 		);
-	} else if (result.synced) {
+	} else if (result.synced && !options.silentSuccess) {
 		if (state.sync?.mode === "local") toast("已保存并写入本地仓库", "ok", 2400);
 		else toast("已提交到 GitHub，稍后自动重新部署", "ok", 3200);
 	}
@@ -697,7 +697,7 @@ async function readFileBase64(file) {
 	});
 }
 
-async function uploadLocalFile(file) {
+async function uploadLocalFile(file, options = {}) {
 	const base64 = await readFileBase64(file);
 	const result = await api("/api/media", {
 		method: "POST",
@@ -706,12 +706,14 @@ async function uploadLocalFile(file) {
 	if (!state.media.some((item) => item.filename === result.media.filename)) {
 		state.media.unshift(result.media);
 	}
-	applySyncResult(result.sync);
+	applySyncResult(result.sync, {
+		silentSuccess: Boolean(options.silentSuccess),
+	});
 	updateNavCounts();
 	return result.media;
 }
 
-function createImageStringControl(value, setValue) {
+function createImageStringControl(value, setValue, options = {}) {
 	const wrapper = el("div", { class: "input-row" });
 	const input = el("input", {
 		type: "text",
@@ -747,11 +749,16 @@ function createImageStringControl(value, setValue) {
 		if (!file) return;
 		uploadBtn.disabled = true;
 		try {
-			const media = await uploadLocalFile(file);
+			const media = await uploadLocalFile(file, { silentSuccess: true });
 			input.value = `/uploads/${media.filename}`;
 			setValue(input.value);
 			updatePreview(input.value);
-			toast(`已上传：${media.filename}`, "ok", 2600);
+			toast(
+				options.uploadHint ||
+					"图片已上传并填入路径，请点击右上角「保存并推送」后生效",
+				"warn",
+				5200,
+			);
 		} catch (error) {
 			toast(error.message, "error", 5500);
 		} finally {
@@ -1024,6 +1031,15 @@ function renderSettingsEditor(key) {
 	state.settingsDraft[key] = draft;
 	state.dirty = false;
 	const title = TABS.find((item) => item.id === key)?.label || key;
+	const dirtyBadge = el("span", {
+		class: "badge warn",
+		text: "有未保存修改",
+		hidden: true,
+	});
+	const notifyDirty = () => {
+		markDirty();
+		dirtyBadge.hidden = false;
+	};
 	const saveBtn = el("button", {
 		type: "button",
 		class: "btn primary",
@@ -1051,6 +1067,7 @@ function renderSettingsEditor(key) {
 			});
 			state.settings[key] = result.value;
 			state.dirty = false;
+			dirtyBadge.hidden = true;
 			applySyncResult(result.sync);
 			toast(`${title} 已保存`, "ok", 2600);
 		} catch (error) {
@@ -1060,7 +1077,7 @@ function renderSettingsEditor(key) {
 		}
 	});
 	const form = el("div", { class: "settings-form" });
-	form.append(renderObject(draft, [key], markDirty));
+	form.append(renderObject(draft, [key], notifyDirty));
 	const panel = el(
 		"div",
 		{ class: "panel" },
@@ -1076,7 +1093,7 @@ function renderSettingsEditor(key) {
 					text: "修改后点击保存，后台会写入 src/config/generated/ 并提交到 GitHub。",
 				}),
 			),
-			el("div", { class: "actions" }, reloadBtn, saveBtn),
+			el("div", { class: "actions" }, dirtyBadge, reloadBtn, saveBtn),
 		),
 		form,
 	);
@@ -1087,6 +1104,11 @@ function renderFooterEditor() {
 	const draft = { text: state.settings.footer || "" };
 	state.settingsDraft.footer = draft.text;
 	state.dirty = false;
+	const dirtyBadge = el("span", {
+		class: "badge warn",
+		text: "有未保存修改",
+		hidden: true,
+	});
 	const textarea = el("textarea", {
 		class: "code",
 		rows: 16,
@@ -1095,6 +1117,7 @@ function renderFooterEditor() {
 			input: (event) => {
 				state.settingsDraft.footer = event.target.value;
 				state.dirty = true;
+				dirtyBadge.hidden = false;
 			},
 		},
 	});
@@ -1112,6 +1135,7 @@ function renderFooterEditor() {
 			});
 			state.settings.footer = result.value;
 			state.dirty = false;
+			dirtyBadge.hidden = true;
 			applySyncResult(result.sync);
 			toast("页脚 HTML 已保存", "ok", 2600);
 		} catch (error) {
@@ -1135,7 +1159,7 @@ function renderFooterEditor() {
 					text: "写入 src/config/FooterConfig.html，可以放备案号、链接等自定义 HTML。",
 				}),
 			),
-			el("div", { class: "actions" }, saveBtn),
+			el("div", { class: "actions" }, dirtyBadge, saveBtn),
 		),
 		el("div", { class: "field" }, textarea),
 	);
@@ -1411,6 +1435,7 @@ function renderPostEditor() {
 		(value) => {
 			draft.image = value;
 		},
+		{ uploadHint: "封面图已上传并填入路径，请点击「保存文章」后生效" },
 	);
 	const pinnedCheck = el("input", {
 		type: "checkbox",
@@ -1456,7 +1481,7 @@ function renderPostEditor() {
 		if (!file) return;
 		insertImageBtn.disabled = true;
 		try {
-			const media = await uploadLocalFile(file);
+			const media = await uploadLocalFile(file, { silentSuccess: true });
 			const alt = file.name.replace(/\.[^.]+$/, "");
 			const snippet = `![${alt}](${media.publicUrl})`;
 			const start = contentArea.selectionStart ?? draft.content.length;
@@ -1467,6 +1492,7 @@ function renderPostEditor() {
 			contentArea.focus();
 			contentArea.selectionStart = contentArea.selectionEnd =
 				start + snippet.length;
+			toast("图片已上传并插入正文，请保存文章后生效", "warn", 4500);
 		} catch (error) {
 			toast(error.message, "error", 5500);
 		} finally {
