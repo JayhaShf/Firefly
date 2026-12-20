@@ -1,0 +1,336 @@
+# Firefly 博客完整部署方案
+
+本文对应仓库当前状态：已迁移旧博客文章、站点域名已指向 `https://blog.jayha.top`，并新增了位于 `backend/` 的管理后台。
+
+## 1. 总体架构
+
+```
+浏览器访客
+   │
+   ▼
+blog.jayha.top ──► 静态博客（Vercel / Cloudflare Pages / GitHub Pages 三选一）
+                       ▲
+                       │ 每次 push 自动重新构建
+GitHub: JayhaShf/Firefly ◄──┐
+   ▲                        │ git commit（Git Data API）
+   │ 首次启动读取配置/文章    │
+   │                        │
+admin.jayha.top ──► Caddy(HTTPS) ──► 127.0.0.1:8787
+                                      └─ backend（Node + SQLite + 管理面板）
+                                         登录：GitHub OAuth（仅 JayhaShf）
+```
+
+| 组件 | 作用 | 部署位置 |
+| --- | --- | --- |
+| 静态博客 | 展示文章、壁纸、配置 | Vercel / Cloudflare Pages / GitHub Pages 三选一 |
+| 管理后台 `backend/` | 改配置、写文章、传图片，并提交到 GitHub | 你的 VPS（Docker Compose） |
+| 管理员域名 | 访问管理后台 | `admin.jayha.top`（需新增 DNS A 记录） |
+| 博客域名 | 访问新博客 | `blog.jayha.top` |
+| GitHub 仓库 | 源码与配置的唯一来源 | `https://github.com/JayhaShf/Firefly` |
+
+数据流：后台保存 → 写入 `src/config/generated/*.json`、文章或 `public/uploads/*` → 提交到 GitHub `master` → 前端平台构建上线（约 1～3 分钟）。
+
+## 2. 前置准备
+
+需要准备以下账号和凭据：
+
+1. **GitHub 账号**：`JayhaShf`，仓库 `JayhaShf/Firefly` 已存在。
+2. **GitHub OAuth App**：用于登录管理后台。
+3. **GitHub Fine-grained PAT**：给后端提交代码用，权限最小化。
+4. **VPS**：安装 Linux、Docker、Docker Compose、Caddy（或 Nginx）。
+5. **域名 DNS 控制权**：`jayha.top` 当前托管在 DNSPod（NS 为 `sea.dnspod.net`、`jujube.dnspod.net`）。
+6. **前端托管平台账号**：Vercel 或 Cloudflare（GitHub Pages 无需额外注册）。
+
+## 3. 配置 DNS（DNSPod）
+
+先确认当前记录：
+
+- `blog.jayha.top` 目前是 `CNAME → huadao1108.github.io`（旧 Hexo 站，GitHub Pages）
+- 旧站仓库为 `JayhaShf/Huadao1108.github.io`
+
+需要新增/修改：
+
+| 主机记录 | 类型 | 记录值 | 说明 |
+| --- | --- | --- | --- |
+| `admin` | A | 你的 VPS 公网 IPv4 | 管理后台，**先不要开 CDN 代理** |
+| `blog` | CNAME | 见下表对应平台 | 等前端平台创建完成后再改 |
+
+如果 VPS 有 IPv6，可再加一条 `admin` 的 AAAA 记录。
+
+`blog` 的 CNAME 目标取决于前端平台：
+
+| 平台 | `blog` 的 CNAME 记录 |
+| --- | --- |
+| Vercel | `cname.vercel-dns.com`（以 Vercel 控制台显示为准） |
+| Cloudflare Pages | `<项目名>.pages.dev`（Cloudflare 托管 DNS 时自动生成） |
+| GitHub Pages | `jayhashf.github.io` |
+
+> 修改 DNS 后旧站可能还会保留一段时间，受原 TTL（当前 3600 秒）影响；建议改前把 TTL 调小到 600。
+
+## 4. 部署静态博客前端
+
+三选一即可，推荐 **Vercel**（文章原方案推荐，配置最简单）或 **Cloudflare Pages**（国内访问通常更好）。三个平台都直接连接 GitHub 仓库，push 后自动构建。
+
+### 方案 A：Vercel（推荐）
+
+1. 打开 `https://vercel.com`，用 GitHub 登录。
+2. `Add New → Project`，Import `JayhaShf/Firefly`。
+3. 确认配置：
+   - Framework Preset：`Astro`
+   - Install Command：`pnpm install`
+   - Build Command：`pnpm build`
+   - Output Directory：`dist`
+   - 仓库根目录已有 `vercel.json`，会自动提供上述值，仍需在界面确认。
+4. 环境变量：
+   - `NODE_VERSION=22`（如果平台允许选具体版本，选 24 也可以，仓库要求 `>=22.23.4`）
+5. Deploy，完成后得到 `xxx.vercel.app` 临时地址。
+6. 打开生成的临时地址确认首页、文章能访问后，进入项目 `Settings → Domains → Add`，添加 `blog.jayha.top`。
+7. 到 DNSPod 把 `blog` 的 CNAME 改为 Vercel 给出的目标（一般为 `cname.vercel-dns.com`），等待证书签发完成。
+
+### 方案 B：Cloudflare Pages
+
+1. 打开 `https://dash.cloudflare.com`，左侧 `Workers 和 Pages → 创建 → Pages → 连接到 Git`。
+2. 授权 GitHub，选择 `JayhaShf/Firefly`。
+3. 构建设置：
+   - Framework preset：`Astro`
+   - Build command：`pnpm build`
+   - Build output directory：`dist`
+4. 环境变量：`NODE_VERSION=22`。
+5. 保存并部署，得到 `<项目名>.pages.dev`。
+6. 项目 → `自定义域` → 设置 `blog.jayha.top`。如果域名 DNS 不在 Cloudflare，到 DNSPod 添加 `blog CNAME <项目名>.pages.dev`。
+7. 若构建时提示 pnpm 版本问题，可额外加 `PNPM_VERSION=12.23.0`。
+
+### 方案 C：GitHub Pages（仓库已自带工作流）
+
+仓库已有 `.github/workflows/deploy.yml`，push 到 `master` 后会自动构建并部署到 GitHub Pages。
+
+1. 打开 `https://github.com/JayhaShf/Firefly/settings/pages`。
+2. `Build and deployment → Source` 选择 `GitHub Actions`。
+3. `Custom domain` 填 `blog.jayha.top`，保存。
+4. 到 DNSPod 把 `blog` 的 CNAME 改为 `jayhashf.github.io`。
+5. 等 Action 完成、证书签发后，勾选 `Enforce HTTPS`。
+6. 如果 Actions 还没有自动运行，到仓库 `Actions` 页手动运行 `Deploy to GitHub Pages`。
+
+### 旧站清理（重要）
+
+确认新站 `blog.jayha.top` 可以访问后，处理旧仓库 `JayhaShf/Huadao1108.github.io`：
+
+1. 打开旧仓库 `Settings → Pages`，把 `Custom domain` 中的 `blog.jayha.top` 移除并保存（或直接关闭旧仓库 Pages）。
+2. 如果旧仓库根目录仍有 `CNAME` 文件，删除它并提交。
+3. 不要删除旧仓库本身，保留历史内容即可。
+
+否则两个仓库都声明 `blog.jayha.top`，可能造成 GitHub Pages 域名冲突或证书异常。
+
+## 5. 准备管理后台的 GitHub 凭据
+
+### 5.1 创建 GitHub OAuth App（管理员登录）
+
+1. 打开 GitHub `Settings → Developer settings → OAuth Apps → New OAuth App`。
+2. 填写：
+
+| 字段 | 值 |
+| --- | --- |
+| Application name | `Firefly Admin`（任意） |
+| Homepage URL | `https://admin.jayha.top` |
+| Authorization callback URL | `https://admin.jayha.top/auth/github/callback` |
+
+3. 创建后复制 `Client ID`，点 `Generate a new client secret` 生成并复制 `Client secret`。
+
+> 回调地址必须与 `PUBLIC_BASE_URL` 拼接 `/auth/github/callback` 完全一致；不要带多余斜杠或端口。
+
+### 5.2 创建 Fine-grained PAT（给后端推送代码）
+
+1. GitHub `Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token`。
+2. Repository access：`Only select repositories` → 只选 `JayhaShf/Firefly`。
+3. Repository permissions：
+   - `Contents`：`Read and write`
+   - `Metadata`：`Read-only`（自动包含）
+4. 生成并保存 token。只有这一个 token 有仓库写权限，OAuth App 只用于登录。
+
+## 6. 部署管理后台到 VPS
+
+以下步骤假设 VPS 为 Ubuntu/Debian；其他发行版换成对应包管理命令即可。
+
+### 6.1 安装依赖
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl git caddy
+# 安装 Docker（如尚未安装）
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"
+```
+
+重新登录 SSH 让 docker 组生效。
+
+防火墙/安全组至少放行：
+
+- 22/tcp（SSH，建议限制来源 IP）
+- 80/tcp、443/tcp（Caddy 申请证书和 HTTPS）
+- 不要对外暴露 8787，Compose 已将它绑定在 `127.0.0.1`
+
+### 6.2 拉取代码并配置环境变量
+
+```bash
+sudo mkdir -p /opt/firefly
+sudo chown "$USER":"$USER" /opt/firefly
+git clone --depth 1 https://github.com/JayhaShf/Firefly.git /opt/firefly
+cd /opt/firefly/backend
+cp .env.example .env
+chmod 600 .env
+```
+
+编辑 `.env`：
+
+```dotenv
+PORT=8787
+HOST=0.0.0.0
+PUBLIC_BASE_URL=https://admin.jayha.top
+DATA_DIR=/data
+
+GITHUB_CLIENT_ID=你的 OAuth App Client ID
+GITHUB_CLIENT_SECRET=你的 OAuth App Client Secret
+ADMIN_GITHUB_LOGIN=JayhaShf
+
+REPO_MODE=github
+GITHUB_REPO=JayhaShf/Firefly
+GITHUB_BRANCH=master
+GITHUB_TOKEN=你的 Fine-grained PAT
+
+SESSION_TTL_DAYS=30
+MAX_UPLOAD_MB=15
+MAX_BODY_MB=25
+```
+
+不要设置 `DEV_LOGIN=1`，生产环境必须关闭。
+
+### 6.3 启动容器
+
+```bash
+cd /opt/firefly/backend
+docker compose up -d --build
+docker compose ps
+docker compose logs -f
+curl -s http://127.0.0.1:8787/healthz
+```
+
+首次启动时后端会：
+
+1. 创建 `/data/admin.db`（SQLite）；
+2. 从 GitHub 读取 `src/config/generated/*.json` 初始化配置；
+3. 从 GitHub 读取 `src/content/posts/**.md(x)` 初始化文章列表。
+
+如果启动报 GitHub 相关错误，优先检查 `GITHUB_TOKEN`、仓库名、分支名和 VPS 访问 GitHub 的网络。
+
+> 如果 VPS 在中国大陆且拉取 `node:24-alpine` 很慢，请先给 Docker 配置镜像加速器，或把 `backend/Dockerfile` 的基础镜像换成可访问的镜像源。
+
+### 6.4 配置 Caddy HTTPS 反向代理
+
+```bash
+sudo tee /etc/caddy/Caddyfile >/dev/null <<'EOF'
+admin.jayha.top {
+    reverse_proxy 127.0.0.1:8787
+}
+EOF
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl enable --now caddy
+sudo systemctl reload caddy
+```
+
+确保 `admin.jayha.top` 的 A 记录已经指向 VPS 公网 IP，且 80/443 可从公网访问，Caddy 会自动申请 Let's Encrypt 证书。
+
+访问 `https://admin.jayha.top`：
+
+1. 点击「使用 GitHub 登录」；
+2. 使用 `JayhaShf` 账号授权；
+3. 登录成功后进入管理面板。
+
+如果使用 Nginx 而不是 Caddy，核心配置是反代到 `http://127.0.0.1:8787` 并配置证书；注意保留 `Host` 头（`proxy_set_header Host $host;`）并支持普通 HTTP/1.1 即可，本项目没有 WebSocket 需求。
+
+## 7. 上线验收流程
+
+按顺序做一次完整验证：
+
+1. **后台登录**：访问 `https://admin.jayha.top`，GitHub 登录成功，顶部显示 `@JayhaShf`。
+2. **配置保存**：进入「公告」修改内容 → 点「保存并推送」→ 右上角出现 commit 状态 → 到 GitHub 仓库看到后台生成的 commit。
+3. **文章管理**：新建一篇测试文章 → 保存 → 确认仓库出现 `src/content/posts/xxx.md`；到前端查看文章并删除测试文章。
+4. **媒体上传**：进入「媒体库」上传一张图片 → 确认仓库出现 `public/uploads/...` → 复制路径 `/uploads/...`，设置到头像或壁纸 → 保存 → 等前端重新构建后访问图片 URL。
+5. **壁纸切换**：进入「壁纸与横幅」，替换桌面/移动壁纸路径或上传新图，保存并部署后确认首页生效。
+6. **同步失败恢复**：可在网络异常时验证顶部「待同步」提示和「立即同步」按钮；恢复后应能把 SQLite 中待同步内容补推到 GitHub。
+
+> 后台保存只会触发已连接 GitHub 的前端平台构建。如果前端平台没有自动构建，检查平台的 Git 集成/分支是否为 `master`。
+
+## 8. 日常运维
+
+### 更新后台代码
+
+```bash
+cd /opt/firefly
+git pull
+cd backend
+docker compose up -d --build
+```
+
+### 查看日志
+
+```bash
+cd /opt/firefly/backend
+docker compose logs -f --tail=200
+```
+
+### 备份
+
+后端数据全部在 `backend/data/admin.db`。仓库本身已有配置、文章、媒体的历史版本，GitHub 就是它们的备份。
+
+SQLite 备份建议先停容器再复制（保证一致性）：
+
+```bash
+cd /opt/firefly/backend
+docker compose stop
+cp data/admin.db "data/admin.db.$(date +%F).bak"
+docker compose start
+```
+
+只备份仓库内配置/文章即可时，直接备份 GitHub 仓库；恢复时把 `admin.db` 放回 `backend/data/` 后重启容器。
+
+### 回滚线上内容
+
+后台每次保存都会生成一次 GitHub commit：
+
+- 前端平台：在 Vercel/Cloudflare 的 Deployments 里回滚到上一版本，或 `git revert` 后台提交；
+- 后台数据库：用 `admin.db` 备份恢复；恢复后到后台重新保存一次即可让仓库与数据库一致。
+
+### 安全清单
+
+- `.env` 权限 `600`，不要提交到仓库；
+- `GITHUB_TOKEN` 只授予 `JayhaShf/Firefly` 的 `Contents: read/write`，泄露后立即吊销；
+- `DEV_LOGIN` 绝不能在生产设置；
+- `admin.jayha.top` 保持 HTTPS，不要裸露 8787 端口；
+- `ADMIN_GITHUB_LOGIN=JayhaShf`，其他 GitHub 账号登录会被拒绝；
+- 定期查看 GitHub `Settings → Sessions` 和 PAT 有效期。
+
+## 9. 常见问题排查
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| `/auth/github` 返回 503 | `.env` 缺少 `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`，或容器没重启 |
+| GitHub 回调报 redirect_uri 错误 | OAuth App 的 callback URL 必须是 `https://admin.jayha.top/auth/github/callback`，且 `PUBLIC_BASE_URL=https://admin.jayha.top` |
+| 登录后提示无权登录 | 登录的 GitHub 账号不是 `ADMIN_GITHUB_LOGIN` 指定的账号 |
+| 后台保存后显示「同步失败」 | `GITHUB_TOKEN` 过期/权限不足/仓库或分支名错误；修复后点「立即同步」 |
+| 保存成功但线上没变化 | 前端平台未连接 GitHub、分支不是 `master`，或构建仍在进行；查看平台的 Deployments 日志 |
+| `blog.jayha.top` 仍显示旧博客 | DNSPod 的 `blog` 记录还没改/缓存未过期；旧仓库 Pages 仍声明自定义域名，需移除 |
+| 图片上传成功但线上 404 | 前端尚未重新构建完成；确认 `public/uploads/` 已出现在 GitHub 仓库并重新部署 |
+| Vercel/Cloudflare 构建失败提示 Node 版本 | 设置 `NODE_VERSION=22`（或 24）；本仓库要求 Node `>=22.23.4` |
+| 平台构建失败提示 npx 不存在 | 本仓库 `pnpm build` 依赖 `npx`，部署平台标准镜像自带；本地构建请安装完整 Node.js（带 npm/npx） |
+| 后台启动失败，提示缺少 `src/config/generated/*.json` | 先确认最新提交已推到 GitHub，且 `GITHUB_TOKEN` 有 Contents 读取权限 |
+| `admin.jayha.top` 打不开 HTTPS | 检查 `admin` A 记录、VPS 80/443 端口、Caddy 日志 `journalctl -u caddy -n 50` |
+
+## 10. 当前仓库已完成的准备工作
+
+- `src/config/siteConfig.ts`：`site_url = https://blog.jayha.top`
+- `src/content/posts/openwrt-compile.md` + `public/images/fireware.png`：旧博客文章迁移完成
+- `src/config/generated/*.json`：后台管理的配置数据文件
+- `backend/`：管理后台源码、Dockerfile、docker-compose、`.env.example`
+- `vercel.json`：Vercel 构建命令 `pnpm build`、输出目录 `dist`
+- `.github/workflows/deploy.yml`：GitHub Pages 自动部署工作流
+- `backend/.env.example`：后台环境变量模板
