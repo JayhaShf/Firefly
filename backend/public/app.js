@@ -1104,6 +1104,10 @@ function renderContent() {
 		button.classList.toggle("active", id === state.tab);
 	}
 	const content = state.ui.content;
+	content.classList.toggle(
+		"content-wide",
+		state.tab === "posts" && Boolean(state.postMode),
+	);
 	content.replaceChildren();
 	if (state.tab === "posts") content.append(renderPosts());
 	else if (state.tab === "media") content.append(renderMedia());
@@ -2535,6 +2539,9 @@ function createArticlePreviewView(site, mode) {
 		if (post.draft) {
 			badges.append(el("span", { class: "pv-badge warn", text: "草稿" }));
 		}
+		if (post.hidden) {
+			badges.append(el("span", { class: "pv-badge", text: "隐藏" }));
+		}
 		if (post.pinned) {
 			badges.append(el("span", { class: "pv-badge accent", text: "置顶" }));
 		}
@@ -3013,6 +3020,186 @@ function currentDateString() {
 	return `${now.getFullYear()}-${month}-${day}`;
 }
 
+function collectTaxonomy(draft = null) {
+	const categories = new Map();
+	const tags = new Map();
+	for (const post of state.posts || []) {
+		const category = String(post.category || "").trim();
+		if (category) categories.set(category, (categories.get(category) || 0) + 1);
+		for (const tag of post.tags || []) {
+			const value = String(tag || "")
+				.trim()
+				.replace(/^#/, "");
+			if (value) tags.set(value, (tags.get(value) || 0) + 1);
+		}
+	}
+	if (draft) {
+		const category = String(draft.category || "").trim();
+		if (category) categories.set(category, categories.get(category) || 1);
+		for (const tag of draft.tags || []) {
+			const value = String(tag || "")
+				.trim()
+				.replace(/^#/, "");
+			if (value) tags.set(value, tags.get(value) || 1);
+		}
+	}
+	const sortEntries = (map) =>
+		[...map.entries()]
+			.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"))
+			.map(([name]) => name);
+	return { categories: sortEntries(categories), tags: sortEntries(tags) };
+}
+
+function createCategoryEditor(draft, onChange) {
+	const taxonomy = collectTaxonomy(draft);
+	const input = el("input", {
+		type: "text",
+		value: draft.category || "",
+		placeholder: "选择已有分类或输入新分类",
+		list: "post-category-suggestions",
+	});
+	const datalist = el("datalist", { id: "post-category-suggestions" });
+	for (const category of taxonomy.categories) {
+		datalist.append(el("option", { value: category }));
+	}
+	const suggestions = el("div", { class: "taxonomy-suggestions" });
+	const renderSuggestions = () => {
+		suggestions.replaceChildren();
+		const current = String(draft.category || "").trim();
+		const items = taxonomy.categories.filter((item) => item !== current);
+		if (!items.length) return;
+		suggestions.append(
+			el("span", { class: "suggest-label", text: "已有分类" }),
+		);
+		for (const category of items) {
+			suggestions.append(
+				el("button", {
+					type: "button",
+					class: "taxonomy-chip",
+					title: `选择分类 ${category}`,
+					text: category,
+					on: {
+						click: () => {
+							draft.category = category;
+							input.value = category;
+							renderSuggestions();
+							onChange();
+						},
+					},
+				}),
+			);
+		}
+	};
+	input.addEventListener("input", () => {
+		draft.category = input.value.trim();
+		renderSuggestions();
+		onChange();
+	});
+	input.addEventListener("change", () => {
+		const value = input.value.trim();
+		if (value && !taxonomy.categories.includes(value)) {
+			taxonomy.categories.unshift(value);
+			renderSuggestions();
+		}
+	});
+	renderSuggestions();
+	return el("div", { class: "taxonomy-editor" }, input, datalist, suggestions);
+}
+
+function createTagsEditor(draft, onChange) {
+	if (!Array.isArray(draft.tags)) draft.tags = [];
+	const taxonomy = collectTaxonomy(draft);
+	const chips = el("div", { class: "tag-chips" });
+	const input = el("input", {
+		type: "text",
+		placeholder: "输入标签后按 Enter 或逗号添加",
+		list: "post-tag-suggestions",
+	});
+	const datalist = el("datalist", { id: "post-tag-suggestions" });
+	for (const tag of taxonomy.tags) {
+		datalist.append(el("option", { value: tag }));
+	}
+	const suggestions = el("div", { class: "taxonomy-suggestions" });
+	const addTag = (raw) => {
+		const value = String(raw || "")
+			.trim()
+			.replace(/^#/, "");
+		if (!value) return;
+		if (!taxonomy.tags.includes(value)) taxonomy.tags.unshift(value);
+		if (!draft.tags.includes(value)) {
+			draft.tags.push(value);
+			render();
+			onChange();
+		}
+		input.value = "";
+	};
+	const removeTag = (tag) => {
+		draft.tags = draft.tags.filter((item) => item !== tag);
+		render();
+		onChange();
+	};
+	const render = () => {
+		chips.replaceChildren();
+		for (const tag of draft.tags) {
+			chips.append(
+				el(
+					"span",
+					{ class: "tag-chip" },
+					el("span", { text: tag }),
+					el("button", {
+						type: "button",
+						class: "tag-remove",
+						title: `移除标签 ${tag}`,
+						text: "×",
+						on: { click: () => removeTag(tag) },
+					}),
+				),
+			);
+		}
+		suggestions.replaceChildren();
+		const unselected = taxonomy.tags.filter((tag) => !draft.tags.includes(tag));
+		if (!unselected.length) return;
+		suggestions.append(
+			el("span", { class: "suggest-label", text: "已有标签" }),
+		);
+		for (const tag of unselected) {
+			suggestions.append(
+				el("button", {
+					type: "button",
+					class: "taxonomy-chip",
+					title: `添加标签 ${tag}`,
+					text: `#${tag}`,
+					on: { click: () => addTag(tag) },
+				}),
+			);
+		}
+	};
+	input.addEventListener("keydown", (event) => {
+		if (event.key === "Enter" || event.key === "," || event.key === "，") {
+			event.preventDefault();
+			addTag(input.value);
+		} else if (event.key === "Backspace" && !input.value && draft.tags.length) {
+			draft.tags = draft.tags.slice(0, -1);
+			render();
+			onChange();
+		}
+	});
+	input.addEventListener("input", () => {
+		if (!/[,，]/.test(input.value)) return;
+		const parts = input.value.split(/[,，]/);
+		input.value = parts.pop() || "";
+		for (const part of parts) addTag(part);
+	});
+	render();
+	return el(
+		"div",
+		{ class: "taxonomy-editor tag-editor" },
+		el("div", { class: "tag-input-row" }, chips, input),
+		datalist,
+		suggestions,
+	);
+}
+
 function startCreatePost() {
 	state.postMode = "create";
 	state.currentPost = null;
@@ -3023,10 +3210,11 @@ function startCreatePost() {
 		published: currentDateString(),
 		description: "",
 		image: "",
-		tagsText: "",
+		tags: [],
 		category: "",
 		pinned: false,
 		draft: false,
+		hidden: false,
 		lang: "",
 		content: "",
 	};
@@ -3044,7 +3232,7 @@ async function openPostEditor(path) {
 		state.currentPost = post;
 		state.postDraft = {
 			...post,
-			tagsText: (post.tags || []).join(", "),
+			tags: [...(post.tags || [])],
 		};
 		state.postLoading = false;
 		renderContent();
@@ -3109,6 +3297,7 @@ function renderPosts() {
 		for (const post of state.posts) {
 			const badges = [];
 			if (post.draft) badges.push(postBadge("草稿", "warn"));
+			if (post.hidden) badges.push(postBadge("隐藏", "warn"));
 			if (post.pinned) badges.push(postBadge("置顶", "green"));
 			if (post.category) badges.push(postBadge(post.category));
 			for (const tag of (post.tags || []).slice(0, 3))
@@ -3213,13 +3402,11 @@ function renderPostEditor() {
 			published: draft.published,
 			description: draft.description,
 			image: draft.image,
-			tags: draft.tagsText
-				.split(",")
-				.map((item) => item.trim())
-				.filter(Boolean),
 			category: draft.category,
+			tags: [...(draft.tags || [])],
 			pinned: Boolean(draft.pinned),
 			draft: Boolean(draft.draft),
+			hidden: Boolean(draft.hidden),
 			lang: draft.lang,
 			content: draft.content,
 		};
@@ -3303,6 +3490,39 @@ function renderPostEditor() {
 	refreshLivePreviewMeta();
 	livePreviewView.setHtml("");
 
+	const articleUrlPreview = el("code", { class: "post-url-value" });
+	const copyUrlBtn = el("button", {
+		type: "button",
+		class: "btn small",
+		text: "复制链接",
+	});
+	const updateArticleUrl = () => {
+		const rawSlug =
+			String(draft.slug || "").trim() ||
+			String(draft.path || "")
+				.trim()
+				.replace(/\.md$/i, "")
+				.split("/")
+				.filter(Boolean)
+				.pop() ||
+			"<slug>";
+		const siteUrl = String(state.settings?.site?.site_url || "").replace(
+			/\/$/,
+			"",
+		);
+		const path = `/posts/${rawSlug}/`;
+		articleUrlPreview.textContent = siteUrl ? `${siteUrl}${path}` : path;
+		copyUrlBtn.dataset.url = siteUrl ? `${siteUrl}${path}` : path;
+	};
+	copyUrlBtn.addEventListener("click", async () => {
+		const url = copyUrlBtn.dataset.url || articleUrlPreview.textContent || "";
+		try {
+			await navigator.clipboard.writeText(url);
+			toast("文章链接已复制", "ok", 2200);
+		} catch {
+			toast(url, "warn", 4200);
+		}
+	});
 	const pathInput = el("input", {
 		type: "text",
 		value: draft.path,
@@ -3311,6 +3531,7 @@ function renderPostEditor() {
 		on: {
 			input: (event) => {
 				draft.path = event.target.value;
+				updateArticleUrl();
 			},
 		},
 	});
@@ -3331,9 +3552,11 @@ function renderPostEditor() {
 		on: {
 			input: (event) => {
 				draft.slug = event.target.value;
+				updateArticleUrl();
 			},
 		},
 	});
+	updateArticleUrl();
 	const publishedInput = el("input", {
 		type: "date",
 		value: draft.published,
@@ -3343,16 +3566,8 @@ function renderPostEditor() {
 			},
 		},
 	});
-	const categoryInput = el("input", {
-		type: "text",
-		value: draft.category,
-		placeholder: "例如 技术教程",
-		on: {
-			input: (event) => {
-				draft.category = event.target.value;
-			},
-		},
-	});
+	const categoryEditor = createCategoryEditor(draft, refreshLivePreviewMeta);
+	const tagEditor = createTagsEditor(draft, refreshLivePreviewMeta);
 	const langInput = el("input", {
 		type: "text",
 		value: draft.lang,
@@ -3360,16 +3575,6 @@ function renderPostEditor() {
 		on: {
 			input: (event) => {
 				draft.lang = event.target.value;
-			},
-		},
-	});
-	const tagsInput = el("input", {
-		type: "text",
-		value: draft.tagsText,
-		placeholder: "用逗号分隔，例如 OpenWrt, Lede",
-		on: {
-			input: (event) => {
-				draft.tagsText = event.target.value;
 			},
 		},
 	});
@@ -3410,6 +3615,15 @@ function renderPostEditor() {
 			},
 		},
 	});
+	const hiddenCheck = el("input", {
+		type: "checkbox",
+		checked: Boolean(draft.hidden),
+		on: {
+			change: (event) => {
+				draft.hidden = event.target.checked;
+			},
+		},
+	});
 	const contentArea = el("textarea", {
 		class: "code",
 		rows: 24,
@@ -3427,13 +3641,20 @@ function renderPostEditor() {
 	});
 	const insertImageBtn = el("button", {
 		type: "button",
-		class: "btn small",
-		text: "上传并插入图片",
-		on: { click: () => contentFileInput.click() },
+		class: "md-tool-btn",
+		text: "图片",
+		title: "上传并插入图片（也支持粘贴或拖拽图片）",
 	});
-	contentFileInput.addEventListener("change", async () => {
-		const file = contentFileInput.files?.[0];
+	insertImageBtn.addEventListener("mousedown", (event) =>
+		event.preventDefault(),
+	);
+	insertImageBtn.addEventListener("click", () => contentFileInput.click());
+
+	const insertUploadedImageFile = async (file, range = null) => {
 		if (!file) return;
+		const initialStart =
+			range?.start ?? contentArea.selectionStart ?? draft.content.length;
+		const initialEnd = range?.end ?? contentArea.selectionEnd ?? initialStart;
 		insertImageBtn.disabled = true;
 		try {
 			const prepared = await prepareUploadFile(file);
@@ -3441,16 +3662,12 @@ function renderPostEditor() {
 			const media = await uploadLocalFile(prepared, { silentSuccess: true });
 			const alt = prepared.name.replace(/\.[^.]+$/, "");
 			const snippet = `![${alt}](${media.publicUrl})`;
-			const start = contentArea.selectionStart ?? draft.content.length;
-			const end = contentArea.selectionEnd ?? start;
-			draft.content =
+			const currentLength = draft.content.length;
+			const start = Math.min(initialStart, currentLength);
+			const end = Math.max(start, Math.min(initialEnd, currentLength));
+			const next =
 				draft.content.slice(0, start) + snippet + draft.content.slice(end);
-			contentArea.value = draft.content;
-			contentArea.focus();
-			contentArea.selectionStart = contentArea.selectionEnd =
-				start + snippet.length;
-			refreshLivePreviewMeta();
-			scheduleLivePreview(60);
+			commitEditorContent(next, start + snippet.length);
 			toast("图片已上传并插入正文，保存文章后一起进入同步列表", "warn", 4500);
 		} catch (error) {
 			toast(error.message, "error", 5500);
@@ -3458,6 +3675,296 @@ function renderPostEditor() {
 			insertImageBtn.disabled = false;
 			contentFileInput.value = "";
 		}
+	};
+	contentFileInput.addEventListener("change", async () => {
+		const file = contentFileInput.files?.[0];
+		if (file) await insertUploadedImageFile(file);
+	});
+
+	const commitEditorContent = (
+		nextText,
+		selectionStart,
+		selectionEnd = selectionStart,
+	) => {
+		draft.content = nextText;
+		contentArea.value = nextText;
+		contentArea.focus();
+		contentArea.setSelectionRange(selectionStart, selectionEnd);
+		refreshLivePreviewMeta();
+		scheduleLivePreview(60);
+	};
+	const wrapInline = (before, after = before, placeholder = "") => {
+		const start = contentArea.selectionStart ?? draft.content.length;
+		const end = contentArea.selectionEnd ?? start;
+		const raw = draft.content.slice(start, end);
+		const selected = raw || placeholder;
+		const alreadyWrapped =
+			raw.length >= before.length + after.length &&
+			raw.startsWith(before) &&
+			raw.endsWith(after);
+		let next;
+		let selStart;
+		let selEnd;
+		if (alreadyWrapped) {
+			const inner = raw.slice(before.length, raw.length - after.length);
+			next = draft.content.slice(0, start) + inner + draft.content.slice(end);
+			selStart = start;
+			selEnd = start + inner.length;
+		} else {
+			next =
+				draft.content.slice(0, start) +
+				before +
+				selected +
+				after +
+				draft.content.slice(end);
+			selStart = start + before.length;
+			selEnd = selStart + selected.length;
+		}
+		commitEditorContent(next, selStart, selEnd);
+	};
+	const selectedLineBounds = () => {
+		const text = draft.content;
+		const start = contentArea.selectionStart ?? text.length;
+		const end = contentArea.selectionEnd ?? start;
+		const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+		const newlineIndex = text.indexOf("\n", end);
+		const lineEnd = newlineIndex === -1 ? text.length : newlineIndex;
+		return {
+			text,
+			start,
+			end,
+			lineStart,
+			lineEnd,
+			block: text.slice(lineStart, lineEnd),
+			lines: text.slice(lineStart, lineEnd).split("\n"),
+			collapsed: start === end,
+		};
+	};
+	const commitLineTransform = (transform) => {
+		const bounds = selectedLineBounds();
+		const newBlock = transform(bounds.lines).join("\n");
+		if (newBlock === bounds.block) return;
+		const next =
+			bounds.text.slice(0, bounds.lineStart) +
+			newBlock +
+			bounds.text.slice(bounds.lineEnd);
+		let selStart = bounds.lineStart;
+		let selEnd = bounds.lineStart + newBlock.length;
+		if (bounds.collapsed) {
+			const delta = newBlock.length - bounds.block.length;
+			const caret = Math.max(
+				bounds.lineStart,
+				Math.min(bounds.start + delta, selEnd),
+			);
+			selStart = caret;
+			selEnd = caret;
+		}
+		commitEditorContent(next, selStart, selEnd);
+	};
+	const stripListPrefix = (line) => {
+		const indent = /^\s*/.exec(line)?.[0] || "";
+		const body = line.slice(indent.length);
+		return indent + body.replace(/^(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/, "");
+	};
+	const applyHeading = (level) => {
+		commitLineTransform((lines) =>
+			lines.map((line) => {
+				if (!line.trim()) return line;
+				const indent = /^\s*/.exec(line)?.[0] || "";
+				const body = line.slice(indent.length);
+				const same = new RegExp(`^#{${level}}\\s+`).test(body);
+				const stripped = body.replace(/^#{1,6}\s+/, "");
+				return same
+					? indent + stripped
+					: `${indent}${"#".repeat(level)} ${stripped}`;
+			}),
+		);
+	};
+	const applyQuote = () => {
+		commitLineTransform((lines) => {
+			const nonEmpty = lines.filter((line) => line.trim());
+			const allQuoted =
+				nonEmpty.length > 0 && nonEmpty.every((line) => /^\s*>\s?/.test(line));
+			return lines.map((line) => {
+				if (!line.trim()) return lines.length === 1 ? "> " : line;
+				const indent = /^\s*/.exec(line)?.[0] || "";
+				const body = line.slice(indent.length);
+				return allQuoted
+					? indent + body.replace(/^>\s?/, "")
+					: `${indent}> ${body}`;
+			});
+		});
+	};
+	const applyList = (type) => {
+		commitLineTransform((lines) => {
+			const nonEmpty = lines.filter((line) => line.trim());
+			const patterns = {
+				bullet: /^\s*[-*+]\s+(?!\[[ xX]\]\s+)/,
+				ordered: /^\s*\d+\.\s+/,
+				task: /^\s*[-*+]\s+\[[ xX]\]\s+/,
+			};
+			const allMatch =
+				nonEmpty.length > 0 &&
+				nonEmpty.every((line) => patterns[type].test(line));
+			const marker = (index) => {
+				if (type === "ordered") return `${index + 1}. `;
+				if (type === "task") return "- [ ] ";
+				return "- ";
+			};
+			return lines.map((line, index) => {
+				const indent = /^\s*/.exec(line)?.[0] || "";
+				if (!line.trim()) {
+					return lines.length === 1 ? marker(index) : line;
+				}
+				if (allMatch) return stripListPrefix(line);
+				const body = line
+					.slice(indent.length)
+					.replace(/^(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/, "");
+				return `${indent}${marker(index)}${body}`;
+			});
+		});
+	};
+	const replaceSelectionWithBlock = (block, innerText = null) => {
+		const start = contentArea.selectionStart ?? draft.content.length;
+		const end = contentArea.selectionEnd ?? start;
+		const before = draft.content.slice(0, start);
+		const after = draft.content.slice(end);
+		const needBefore =
+			before.length && !before.endsWith("\n\n")
+				? before.endsWith("\n")
+					? "\n"
+					: "\n\n"
+				: "";
+		const needAfter = after.length && !after.startsWith("\n") ? "\n" : "";
+		const next = before + needBefore + block + needAfter + after;
+		let selStart = start + needBefore.length + block.length;
+		let selEnd = selStart;
+		if (innerText) {
+			const index = block.indexOf(innerText);
+			if (index !== -1) {
+				selStart = start + needBefore.length + index;
+				selEnd = selStart + innerText.length;
+			}
+		}
+		commitEditorContent(next, selStart, selEnd);
+	};
+	const applyCodeBlock = () => {
+		const start = contentArea.selectionStart ?? draft.content.length;
+		const end = contentArea.selectionEnd ?? start;
+		const selected = draft.content.slice(start, end) || "在这里输入代码";
+		replaceSelectionWithBlock(`\`\`\`\n${selected}\n\`\`\``, selected);
+	};
+	const applyLink = () => {
+		const start = contentArea.selectionStart ?? draft.content.length;
+		const end = contentArea.selectionEnd ?? start;
+		const selected = draft.content.slice(start, end) || "链接文字";
+		const url = "https://example.com";
+		const snippet = `[${selected}](${url})`;
+		const next =
+			draft.content.slice(0, start) + snippet + draft.content.slice(end);
+		const urlStart = start + selected.length + 3;
+		commitEditorContent(next, urlStart, urlStart + url.length);
+	};
+	const buildMarkdownToolbar = () => {
+		const bar = el("div", { class: "md-toolbar" });
+		const tool = (label, title, handler) => {
+			const button = el("button", {
+				type: "button",
+				class: "md-tool-btn",
+				text: label,
+				title,
+			});
+			button.addEventListener("mousedown", (event) => event.preventDefault());
+			button.addEventListener("click", () => {
+				handler();
+				contentArea.focus();
+			});
+			return button;
+		};
+		const separator = () => el("span", { class: "md-tool-sep" });
+		bar.append(
+			tool("B", "加粗 (Ctrl+B)", () => wrapInline("**", "**", "加粗文字")),
+			tool("I", "斜体 (Ctrl+I)", () => wrapInline("*", "*", "斜体文字")),
+			tool("S", "删除线", () => wrapInline("~~", "~~", "删除线")),
+			separator(),
+			tool("H1", "一级标题", () => applyHeading(1)),
+			tool("H2", "二级标题", () => applyHeading(2)),
+			tool("H3", "三级标题", () => applyHeading(3)),
+			separator(),
+			tool("引用", "引用", applyQuote),
+			tool("无序", "无序列表", () => applyList("bullet")),
+			tool("有序", "有序列表", () => applyList("ordered")),
+			tool("任务", "任务列表", () => applyList("task")),
+			tool("代码", "行内代码", () => wrapInline("`", "`", "行内代码")),
+			tool("代码块", "代码块", applyCodeBlock),
+			separator(),
+			tool("链接", "插入链接 (Ctrl+K)", applyLink),
+			insertImageBtn,
+			tool("表格", "插入表格", () =>
+				replaceSelectionWithBlock(
+					"| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |",
+					"列 1",
+				),
+			),
+			tool("分隔线", "插入分隔线", () => replaceSelectionWithBlock("---")),
+		);
+		const calloutOptions = [
+			["", "提示框"],
+			["NOTE", "提示框 NOTE"],
+			["TIP", "技巧 TIP"],
+			["IMPORTANT", "重要 IMPORTANT"],
+			["WARNING", "警告 WARNING"],
+			["CAUTION", "注意 CAUTION"],
+		];
+		const calloutSelect = el(
+			"select",
+			{ class: "md-tool-select", title: "插入提示框" },
+			calloutOptions.map(([value, label]) =>
+				el("option", { value, text: label }),
+			),
+		);
+		calloutSelect.addEventListener("change", () => {
+			const type = calloutSelect.value;
+			if (!type) return;
+			calloutSelect.value = "";
+			const start = contentArea.selectionStart ?? draft.content.length;
+			const end = contentArea.selectionEnd ?? start;
+			const selected =
+				draft.content.slice(start, end).trim() || "在这里输入内容";
+			const body = selected.replace(/\n/g, "\n> ");
+			replaceSelectionWithBlock(`> [!${type}]\n> ${body}`, selected);
+			contentArea.focus();
+		});
+		bar.append(calloutSelect, contentFileInput);
+		return bar;
+	};
+	const markdownToolbar = buildMarkdownToolbar();
+
+	contentArea.addEventListener("paste", (event) => {
+		const item = [...(event.clipboardData?.items || [])].find((entry) =>
+			entry.type.startsWith("image/"),
+		);
+		const file = item?.getAsFile();
+		if (!file) return;
+		event.preventDefault();
+		const start = contentArea.selectionStart ?? draft.content.length;
+		const end = contentArea.selectionEnd ?? start;
+		insertUploadedImageFile(file, { start, end });
+	});
+	contentArea.addEventListener("dragover", (event) => {
+		if ([...(event.dataTransfer?.types || [])].includes("Files")) {
+			event.preventDefault();
+		}
+	});
+	contentArea.addEventListener("drop", (event) => {
+		const file = [...(event.dataTransfer?.files || [])].find((item) =>
+			item.type.startsWith("image/"),
+		);
+		if (!file) return;
+		event.preventDefault();
+		const start = contentArea.selectionStart ?? draft.content.length;
+		const end = contentArea.selectionEnd ?? start;
+		insertUploadedImageFile(file, { start, end });
 	});
 
 	const previewBtn = el("button", {
@@ -3503,6 +4010,131 @@ function renderPostEditor() {
 		}
 	});
 
+	contentArea.addEventListener("keydown", (event) => {
+		const mod = event.ctrlKey || event.metaKey;
+		if (mod && !event.altKey) {
+			const key = event.key.toLowerCase();
+			if (key === "b") {
+				event.preventDefault();
+				wrapInline("**", "**", "加粗文字");
+				return;
+			}
+			if (key === "i") {
+				event.preventDefault();
+				wrapInline("*", "*", "斜体文字");
+				return;
+			}
+			if (key === "k") {
+				event.preventDefault();
+				applyLink();
+				return;
+			}
+			if (key === "s") {
+				event.preventDefault();
+				saveBtn.click();
+				return;
+			}
+		}
+		if (
+			event.key === "Tab" &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey
+		) {
+			event.preventDefault();
+			const start = contentArea.selectionStart ?? draft.content.length;
+			const end = contentArea.selectionEnd ?? start;
+			if (start === end && !event.shiftKey) {
+				const next = `${draft.content.slice(0, start)}  ${draft.content.slice(end)}`;
+				commitEditorContent(next, start + 2);
+				return;
+			}
+			const bounds = selectedLineBounds();
+			const newBlock = bounds.lines
+				.map((line) =>
+					event.shiftKey ? line.replace(/^( {1,2}|\t)/, "") : `  ${line}`,
+				)
+				.join("\n");
+			if (newBlock === bounds.block) return;
+			const next =
+				bounds.text.slice(0, bounds.lineStart) +
+				newBlock +
+				bounds.text.slice(bounds.lineEnd);
+			commitEditorContent(
+				next,
+				bounds.lineStart,
+				bounds.lineStart + newBlock.length,
+			);
+			return;
+		}
+		if (
+			event.key === "Enter" &&
+			!event.shiftKey &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey
+		) {
+			const start = contentArea.selectionStart ?? draft.content.length;
+			const end = contentArea.selectionEnd ?? start;
+			if (start !== end) return;
+			const text = draft.content;
+			const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+			const line = text.slice(lineStart, start);
+			const task = /^(\s*)[-*+]\s+\[[ xX]\]\s+(.*)$/.exec(line);
+			const bullet = /^(\s*)([-*+])\s+(.*)$/.exec(line);
+			const ordered = /^(\s*)(\d+)\.\s+(.*)$/.exec(line);
+			const quote = /^(\s*)>\s?(.*)$/.exec(line);
+			const exitList = (indent) => {
+				event.preventDefault();
+				const next = text.slice(0, lineStart) + indent + text.slice(start);
+				commitEditorContent(next, lineStart + indent.length);
+			};
+			if (task) {
+				if (!task[2].trim()) {
+					exitList(task[1]);
+					return;
+				}
+				event.preventDefault();
+				const insert = `\n${task[1]}- [ ] `;
+				const next = text.slice(0, start) + insert + text.slice(end);
+				commitEditorContent(next, start + insert.length);
+				return;
+			}
+			if (bullet) {
+				if (!bullet[3].trim()) {
+					exitList(bullet[1]);
+					return;
+				}
+				event.preventDefault();
+				const insert = `\n${bullet[1]}${bullet[2]} `;
+				const next = text.slice(0, start) + insert + text.slice(end);
+				commitEditorContent(next, start + insert.length);
+				return;
+			}
+			if (ordered) {
+				if (!ordered[3].trim()) {
+					exitList(ordered[1]);
+					return;
+				}
+				event.preventDefault();
+				const insert = `\n${ordered[1]}${Number(ordered[2]) + 1}. `;
+				const next = text.slice(0, start) + insert + text.slice(end);
+				commitEditorContent(next, start + insert.length);
+				return;
+			}
+			if (quote) {
+				if (!quote[2].trim()) {
+					exitList(quote[1]);
+					return;
+				}
+				event.preventDefault();
+				const insert = `\n${quote[1]}> `;
+				const next = text.slice(0, start) + insert + text.slice(end);
+				commitEditorContent(next, start + insert.length);
+			}
+		}
+	});
+
 	const cancelBtn = el("button", {
 		type: "button",
 		class: "btn",
@@ -3531,30 +4163,108 @@ function renderPostEditor() {
 		);
 	}
 
-	const editorGrid = el(
-		"div",
-		{ class: "post-editor-grid" },
-		el("div", { class: "span-2" }, postField("标题", "title", titleInput)),
+	const pathBox = el(
+		"fieldset",
+		{ class: "field-group post-path-box" },
+		el("legend", {}, el("span", { text: "文章路径" })),
 		el(
 			"div",
-			{ class: isCreate ? "" : "span-2" },
-			postField(
-				"文件路径",
-				"path",
+			{ class: "post-path-grid" },
+			el(
+				"div",
+				{ class: "path-field" },
+				el(
+					"div",
+					{ class: "field-label" },
+					el("span", { text: "文件路径" }),
+					el("code", { class: "key", text: "path" }),
+				),
 				pathInput,
-				isCreate
-					? "相对于 src/content/posts/，不写扩展名会自动补 .md"
-					: "文件路径不可修改",
+				el("div", {
+					class: "hint",
+					text: isCreate
+						? "相对于 src/content/posts/，不写扩展名会自动补 .md"
+						: "文件路径不可修改",
+				}),
+			),
+			el(
+				"div",
+				{ class: "path-field" },
+				el(
+					"div",
+					{ class: "field-label" },
+					el("span", { text: "链接 slug" }),
+					el("code", { class: "key", text: "slug" }),
+				),
+				slugInput,
+				el("div", { class: "hint", text: "留空则按文件路径生成" }),
+			),
+			el(
+				"div",
+				{ class: "path-url-row" },
+				el("span", { class: "muted small", text: "文章 URL" }),
+				articleUrlPreview,
+				copyUrlBtn,
 			),
 		),
-		postField("slug", "slug", slugInput, "文章 URL：/posts/<slug>/"),
+	);
+	const metaColumn = el(
+		"aside",
+		{ class: "post-editor-meta" },
+		postField("标题", "title", titleInput),
+		pathBox,
+		el(
+			"div",
+			{ class: "field check post-status-field" },
+			el(
+				"div",
+				{ class: "field-label" },
+				el("span", { text: "文章状态" }),
+				el("code", { class: "key", text: "flags" }),
+			),
+			el(
+				"div",
+				{ class: "check-col" },
+				el("label", {}, pinnedCheck, " 置顶"),
+				el("label", {}, draftCheck, " 草稿（不发布）"),
+				el(
+					"label",
+					{
+						title:
+							"不出现在首页、归档、分类、标签、搜索和 RSS 中，仍可通过文章链接直接访问",
+					},
+					hiddenCheck,
+					" 隐藏文章（不在列表显示）",
+				),
+			),
+		),
 		postField("发布日期", "published", publishedInput),
-		postField("分类", "category", categoryInput),
-		postField("标签", "tags", tagsInput),
 		postField("语言", "lang", langInput),
 		el(
 			"div",
-			{ class: "field span-2" },
+			{ class: "field" },
+			el(
+				"div",
+				{ class: "field-label" },
+				el("span", { text: "分类" }),
+				el("code", { class: "key", text: "category" }),
+			),
+			categoryEditor,
+		),
+		el(
+			"div",
+			{ class: "field" },
+			el(
+				"div",
+				{ class: "field-label" },
+				el("span", { text: "标签" }),
+				el("code", { class: "key", text: "tags" }),
+			),
+			tagEditor,
+		),
+		el(
+			"div",
+			{ class: "field" },
 			el(
 				"div",
 				{ class: "field-label" },
@@ -3565,7 +4275,7 @@ function renderPostEditor() {
 		),
 		el(
 			"div",
-			{ class: "field span-2" },
+			{ class: "field" },
 			el(
 				"div",
 				{ class: "field-label" },
@@ -3574,48 +4284,33 @@ function renderPostEditor() {
 			),
 			imageControl,
 		),
+	);
+	const mainColumn = el(
+		"div",
+		{ class: "post-editor-main" },
 		el(
 			"div",
-			{ class: "field span-2 check" },
-			el(
-				"div",
-				{ class: "check-row" },
-				el("label", {}, pinnedCheck, " 置顶"),
-				el(
-					"label",
-					{ style: "margin-left:18px" },
-					draftCheck,
-					" 草稿（不发布）",
-				),
-			),
-		),
-		el(
-			"div",
-			{ class: "field span-2 post-editor-content" },
+			{ class: "field post-editor-content" },
 			el(
 				"div",
 				{ class: "field-label" },
 				el("span", { text: "正文 Markdown" }),
 				el("code", { class: "key", text: "content" }),
-				el(
-					"span",
-					{ style: "margin-left:auto" },
-					insertImageBtn,
-					contentFileInput,
-				),
 			),
+			markdownToolbar,
 			contentArea,
+			el("div", {
+				class: "hint md-editor-foot",
+				text: "支持工具栏、Ctrl+B 加粗、Ctrl+I 斜体、Ctrl+K 链接、Ctrl+S 保存、Tab 缩进、Enter 续写列表；可粘贴或拖拽图片上传",
+			}),
 		),
+		el("div", { class: "form-actions" }, ...actions),
 	);
 	const form = el(
 		"div",
 		{ class: "post-editor-layout" },
-		el(
-			"div",
-			{ class: "post-editor-main" },
-			editorGrid,
-			el("div", { class: "form-actions" }, ...actions),
-		),
+		metaColumn,
+		mainColumn,
 		livePreviewPanel,
 	);
 	form.addEventListener("input", (event) => {
@@ -3628,7 +4323,7 @@ function renderPostEditor() {
 	requestLivePreview();
 	return el(
 		"div",
-		{ class: "panel" },
+		{ class: "panel post-editor-panel" },
 		el(
 			"div",
 			{ class: "panel-header" },
@@ -3642,7 +4337,7 @@ function renderPostEditor() {
 				}),
 				el("p", {
 					class: "muted",
-					text: "左侧编辑 Markdown，右侧实时预览（约 280ms 防抖更新）；可切换亮色/深色预览，也会随标题、封面、摘要、标签实时变化。点击「预览文章」可放大查看，保存后加入同步列表并手动同步部署。",
+					text: "左侧编辑 Markdown，右侧实时预览；文章路径统一管理，分类与标签可选择已有项或新建，隐藏文章不会出现在列表但可通过链接访问。点击「预览文章」可放大查看，保存后加入同步列表并手动同步部署。",
 				}),
 			),
 		),

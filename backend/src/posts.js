@@ -12,6 +12,7 @@ const MANAGED_KEYS = new Set([
 	"category",
 	"pinned",
 	"draft",
+	"hidden",
 	"lang",
 ]);
 
@@ -95,6 +96,7 @@ export function parsePostFile(relativePath, text) {
 		category: typeof data.category === "string" ? data.category : "",
 		pinned: Boolean(data.pinned),
 		draft: Boolean(data.draft),
+		hidden: Boolean(data.hidden),
 		lang: typeof data.lang === "string" ? data.lang : "",
 		extra,
 		content,
@@ -113,6 +115,7 @@ export function serializePostFile(post) {
 		category: post.category || "",
 		pinned: Boolean(post.pinned),
 		draft: Boolean(post.draft),
+		hidden: Boolean(post.hidden),
 		lang: post.lang || "",
 		slug: post.slug || defaultSlugFromPath(post.path),
 	};
@@ -213,6 +216,12 @@ export function normalizePostInput(input, options = {}) {
 		if (typeof source.draft !== "boolean") throw new Error("draft 应为布尔值");
 		draft = source.draft;
 	}
+	let hidden = existing?.hidden ?? false;
+	if (source.hidden !== undefined) {
+		if (typeof source.hidden !== "boolean")
+			throw new Error("hidden 应为布尔值");
+		hidden = source.hidden;
+	}
 
 	let content = existing?.content ?? "";
 	if (source.content !== undefined) {
@@ -232,6 +241,7 @@ export function normalizePostInput(input, options = {}) {
 		category,
 		pinned,
 		draft,
+		hidden,
 		lang,
 		extra: existing?.extra || {},
 		content,
@@ -253,6 +263,7 @@ export function rowToPost(row, { includeContent = true } = {}) {
 		category: row.category,
 		pinned: Boolean(row.pinned),
 		draft: Boolean(row.draft),
+		hidden: Boolean(row.hidden),
 		lang: row.lang,
 		extra: JSON.parse(row.extra_json || "{}"),
 		createdAt: row.created_at,

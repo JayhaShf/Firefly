@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS posts (
 	category TEXT NOT NULL DEFAULT '',
 	pinned INTEGER NOT NULL DEFAULT 0,
 	draft INTEGER NOT NULL DEFAULT 0,
+	hidden INTEGER NOT NULL DEFAULT 0,
 	lang TEXT NOT NULL DEFAULT '',
 	extra_json TEXT NOT NULL DEFAULT '{}',
 	content TEXT NOT NULL DEFAULT '',
@@ -64,6 +65,17 @@ export class AdminDb {
 		this.raw.exec("PRAGMA journal_mode = WAL;");
 		this.raw.exec("PRAGMA foreign_keys = ON;");
 		this.raw.exec(SCHEMA);
+		const postColumns = new Set(
+			this.raw
+				.prepare("PRAGMA table_info(posts)")
+				.all()
+				.map((column) => column.name),
+		);
+		if (!postColumns.has("hidden")) {
+			this.raw.exec(
+				"ALTER TABLE posts ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
+			);
+		}
 	}
 
 	close() {
@@ -179,7 +191,7 @@ export class AdminDb {
 	listPosts() {
 		return this.raw
 			.prepare(
-				"SELECT path, title, slug, published, description, image, tags_json, category, pinned, draft, lang, extra_json, created_at, updated_at FROM posts ORDER BY published DESC, path ASC",
+				"SELECT path, title, slug, published, description, image, tags_json, category, pinned, draft, hidden, lang, extra_json, created_at, updated_at FROM posts ORDER BY published DESC, path ASC",
 			)
 			.all();
 	}
@@ -194,8 +206,8 @@ export class AdminDb {
 	insertPost(post) {
 		this.raw
 			.prepare(
-				`INSERT INTO posts (path, title, slug, published, description, image, tags_json, category, pinned, draft, lang, extra_json, content, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO posts (path, title, slug, published, description, image, tags_json, category, pinned, draft, hidden, lang, extra_json, content, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				post.path,
@@ -208,6 +220,7 @@ export class AdminDb {
 				post.category,
 				post.pinned ? 1 : 0,
 				post.draft ? 1 : 0,
+				post.hidden ? 1 : 0,
 				post.lang,
 				JSON.stringify(post.extra || {}),
 				post.content,
@@ -219,7 +232,7 @@ export class AdminDb {
 	updatePost(originalPath, post) {
 		this.raw
 			.prepare(
-				`UPDATE posts SET title = ?, slug = ?, published = ?, description = ?, image = ?, tags_json = ?, category = ?, pinned = ?, draft = ?, lang = ?, extra_json = ?, content = ?, updated_at = ?
+				`UPDATE posts SET title = ?, slug = ?, published = ?, description = ?, image = ?, tags_json = ?, category = ?, pinned = ?, draft = ?, hidden = ?, lang = ?, extra_json = ?, content = ?, updated_at = ?
 				 WHERE path = ?`,
 			)
 			.run(
@@ -232,6 +245,7 @@ export class AdminDb {
 				post.category,
 				post.pinned ? 1 : 0,
 				post.draft ? 1 : 0,
+				post.hidden ? 1 : 0,
 				post.lang,
 				JSON.stringify(post.extra || {}),
 				post.content,

@@ -1,4 +1,7 @@
 import { setMaxListeners } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cloudflare from "@astrojs/cloudflare";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
@@ -56,6 +59,34 @@ import { remarkPlantuml } from "./src/plugins/remark-plantuml.js";
 import { remarkReadingTime } from "./src/plugins/remark-reading-time.mjs";
 import { remarkWikiLink } from "./src/plugins/remark-wiki-link.js";
 import { collectUsedFontCssVars } from "./src/utils/fontHelper";
+
+function collectHiddenPostRoutes() {
+	const routes = new Set();
+	const root = fileURLToPath(new URL("./src/content/posts", import.meta.url));
+	const walk = (dir) => {
+		if (!fs.existsSync(dir)) return;
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				walk(full);
+				continue;
+			}
+			if (!/\.(md|mdx)$/i.test(entry.name)) continue;
+			const text = fs.readFileSync(full, "utf8").replace(/^\uFEFF/, "");
+			const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+			if (!match || !/^hidden\s*:\s*true\s*$/im.test(match[1])) continue;
+			const relative = path
+				.relative(root, full)
+				.replace(/\\/g, "/")
+				.replace(/\.(md|mdx)$/i, "");
+			routes.add(relative);
+		}
+	};
+	walk(root);
+	return routes;
+}
+
+const hiddenPostRoutes = collectHiddenPostRoutes();
 
 if (process.env.NODE_ENV === "development") {
 	setMaxListeners(20);
@@ -279,6 +310,15 @@ export default defineConfig({
 				}
 				if (pathname === "/sponsor/" && !siteConfig.pages.sponsor) {
 					return false;
+				}
+				if (pathname.startsWith("/posts/")) {
+					let postSlug = pathname.slice("/posts/".length).replace(/\/+$/, "");
+					try {
+						postSlug = decodeURIComponent(postSlug);
+					} catch {
+						// keep raw path
+					}
+					if (hiddenPostRoutes.has(postSlug)) return false;
 				}
 				return true;
 			},

@@ -22,8 +22,16 @@ async function getRawSortedPosts() {
 	return sorted;
 }
 
+export async function getAllPostsForRouting(): Promise<
+	CollectionEntry<"posts">[]
+> {
+	return getRawSortedPosts();
+}
+
 export async function getSortedPosts(): Promise<CollectionEntry<"posts">[]> {
-	const sorted = await getRawSortedPosts();
+	const sorted = (await getRawSortedPosts()).filter(
+		(post) => post.data.hidden !== true,
+	);
 
 	for (let i = 1; i < sorted.length; i++) {
 		sorted[i].data.nextSlug = sorted[i - 1].id;
@@ -41,7 +49,9 @@ export type PostForList = {
 	data: CollectionEntry<"posts">["data"];
 };
 export async function getSortedPostsList(): Promise<PostForList[]> {
-	const sortedFullPosts = await getRawSortedPosts();
+	const sortedFullPosts = (await getRawSortedPosts()).filter(
+		(post) => post.data.hidden !== true,
+	);
 
 	// delete post.body
 	const sortedPostsList = sortedFullPosts.map((post) => ({
@@ -122,6 +132,7 @@ export async function getSeriesPosts(
 	posts.sort(sortBySeriesOrder);
 
 	const currentIndex = posts.findIndex((p) => p.id === currentPost.id);
+	if (currentIndex === -1) return null;
 	return { seriesName, posts, currentIndex };
 }
 
@@ -158,7 +169,10 @@ export type Tag = {
 
 export async function getTagList(): Promise<Tag[]> {
 	const allBlogPosts = await getCollection<"posts">("posts", ({ data }) => {
-		return import.meta.env.PROD ? data.draft !== true : true;
+		return (
+			data.hidden !== true &&
+			(import.meta.env.PROD ? data.draft !== true : true)
+		);
 	});
 
 	const countMap: { [key: string]: number } = {};
@@ -185,7 +199,10 @@ export type Category = {
 
 export async function getCategoryList(): Promise<Category[]> {
 	const allBlogPosts = await getCollection<"posts">("posts", ({ data }) => {
-		return import.meta.env.PROD ? data.draft !== true : true;
+		return (
+			data.hidden !== true &&
+			(import.meta.env.PROD ? data.draft !== true : true)
+		);
 	});
 	const count: { [key: string]: number } = {};
 	allBlogPosts.forEach((post: { data: { category: string | null } }) => {
@@ -261,7 +278,10 @@ export async function getRelatedPosts(
 	maxCount = 5,
 ): Promise<PostForList[]> {
 	const allPosts = await getCollection<"posts">("posts", ({ data }) => {
-		return import.meta.env.PROD ? data.draft !== true : true;
+		return (
+			data.hidden !== true &&
+			(import.meta.env.PROD ? data.draft !== true : true)
+		);
 	});
 
 	// 排除自身和加密文章
