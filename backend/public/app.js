@@ -2504,66 +2504,81 @@ function rewritePreviewContent(root) {
 	}
 }
 
-function buildArticlePreview(post, previewResult, site, mode) {
+function createArticlePreviewView(site, mode) {
 	const surface = buildPreviewSurface(site, mode, "article-preview");
-	const coverSrc = post.image ? previewSrc(post.image) : null;
-	if (coverSrc) {
-		const cover = el("div", { class: "article-preview-cover" });
-		cover.style.backgroundImage = `url(${JSON.stringify(coverSrc)})`;
-		surface.append(cover);
-	}
-	const sheet = el("div", {
-		class: `article-preview-sheet ${coverSrc ? "has-cover" : "no-cover"}`,
+	const cover = el("div", { class: "article-preview-cover", hidden: true });
+	const sheet = el("div", { class: "article-preview-sheet no-cover" });
+	const badges = el("div", { class: "article-preview-badges", hidden: true });
+	const title = el("h1", {
+		class: "article-preview-title",
+		text: "未填写标题",
 	});
-	const badges = el("div", { class: "article-preview-badges" });
-	if (post.draft)
-		badges.append(el("span", { class: "pv-badge warn", text: "草稿" }));
-	if (post.pinned)
-		badges.append(el("span", { class: "pv-badge accent", text: "置顶" }));
-	if (post.category) {
-		badges.append(
-			el("span", { class: "pv-badge accent", text: post.category }),
-		);
-	}
-	for (const tag of post.tags || []) {
-		badges.append(el("span", { class: "pv-badge", text: `#${tag}` }));
-	}
-	if (badges.childNodes.length) sheet.append(badges);
-	sheet.append(
-		el("h1", {
-			class: "article-preview-title",
-			text: post.title || "未填写标题",
-		}),
-	);
-	const metaParts = [post.published || "未设置日期"];
-	if (post.lang) metaParts.push(post.lang);
-	if (previewResult.readingMinutes) {
-		metaParts.push(`${previewResult.readingMinutes} 分钟阅读`);
-	}
-	if (previewResult.wordCount) {
-		metaParts.push(`${previewResult.wordCount} 字`);
-	}
-	sheet.append(
-		el("div", { class: "article-preview-meta", text: metaParts.join(" · ") }),
-	);
-	if (post.description) {
-		sheet.append(
-			el("p", { class: "article-preview-desc", text: post.description }),
-		);
-	}
+	const meta = el("div", { class: "article-preview-meta" });
+	const desc = el("p", { class: "article-preview-desc", hidden: true });
 	const content = el("div", { class: "preview-prose" });
-	if (previewResult.html) {
-		content.innerHTML = previewResult.html;
-		rewritePreviewContent(content);
-	} else {
-		content.append(el("div", { class: "pv-empty", text: "暂无正文内容" }));
-	}
-	sheet.append(content);
-	surface.append(sheet);
+	sheet.append(badges, title, meta, desc, content);
 	surface.append(
+		cover,
+		sheet,
 		el("div", { class: "article-preview-footer", text: "— 预览结束 —" }),
 	);
-	return surface;
+
+	const setMeta = (post, previewResult = null) => {
+		const coverSrc = post.image ? previewSrc(post.image) : null;
+		cover.hidden = !coverSrc;
+		cover.style.backgroundImage = coverSrc
+			? `url(${JSON.stringify(coverSrc)})`
+			: "";
+		sheet.classList.toggle("has-cover", Boolean(coverSrc));
+		sheet.classList.toggle("no-cover", !coverSrc);
+		badges.replaceChildren();
+		if (post.draft) {
+			badges.append(el("span", { class: "pv-badge warn", text: "草稿" }));
+		}
+		if (post.pinned) {
+			badges.append(el("span", { class: "pv-badge accent", text: "置顶" }));
+		}
+		if (post.category) {
+			badges.append(
+				el("span", { class: "pv-badge accent", text: post.category }),
+			);
+		}
+		for (const tag of post.tags || []) {
+			badges.append(el("span", { class: "pv-badge", text: `#${tag}` }));
+		}
+		badges.hidden = !badges.childNodes.length;
+		title.textContent = post.title || "未填写标题";
+		const metaParts = [post.published || "未设置日期"];
+		if (post.lang) metaParts.push(post.lang);
+		if (previewResult?.readingMinutes) {
+			metaParts.push(`${previewResult.readingMinutes} 分钟阅读`);
+		}
+		if (previewResult?.wordCount) {
+			metaParts.push(`${previewResult.wordCount} 字`);
+		}
+		meta.textContent = metaParts.join(" · ");
+		desc.hidden = !post.description;
+		desc.textContent = post.description || "";
+	};
+
+	const setHtml = (html) => {
+		content.replaceChildren();
+		if (html) {
+			content.innerHTML = html;
+			rewritePreviewContent(content);
+		} else {
+			content.append(el("div", { class: "pv-empty", text: "暂无正文内容" }));
+		}
+	};
+
+	return { surface, content, setMeta, setHtml };
+}
+
+function buildArticlePreview(post, previewResult, site, mode) {
+	const view = createArticlePreviewView(site, mode);
+	view.setMeta(post, previewResult);
+	view.setHtml(previewResult.html);
+	return view.surface;
 }
 
 async function openArticlePreview(post) {
@@ -3191,6 +3206,103 @@ function renderPostEditor() {
 	}
 	const isCreate = state.postMode === "create";
 	const draft = state.postDraft;
+	const buildPayload = () => {
+		const payload = {
+			title: draft.title,
+			slug: draft.slug,
+			published: draft.published,
+			description: draft.description,
+			image: draft.image,
+			tags: draft.tagsText
+				.split(",")
+				.map((item) => item.trim())
+				.filter(Boolean),
+			category: draft.category,
+			pinned: Boolean(draft.pinned),
+			draft: Boolean(draft.draft),
+			lang: draft.lang,
+			content: draft.content,
+		};
+		if (isCreate) payload.path = draft.path;
+		return payload;
+	};
+
+	const livePreviewSite = state.settings.site || {};
+	const livePreviewMode = resolvedSiteMode(livePreviewSite);
+	const livePreviewView = createArticlePreviewView(
+		livePreviewSite,
+		livePreviewMode,
+	);
+	let livePreviewStats = null;
+	let livePreviewTimer = null;
+	let livePreviewSeq = 0;
+	const livePreviewStatus = el("span", {
+		class: "live-preview-status",
+		text: "正在渲染…",
+	});
+	const livePreviewPanel = el(
+		"div",
+		{ class: "live-preview-panel" },
+		el(
+			"div",
+			{ class: "live-preview-head" },
+			el(
+				"div",
+				{},
+				el("strong", { text: "实时预览" }),
+				el("div", {
+					class: "muted small",
+					text: "跟随左侧内容自动更新",
+				}),
+			),
+			el(
+				"div",
+				{ class: "live-preview-controls" },
+				livePreviewStatus,
+				buildPreviewModeToggle(livePreviewView.surface, livePreviewMode),
+			),
+		),
+		el("div", { class: "live-preview-body" }, livePreviewView.surface),
+	);
+	const refreshLivePreviewMeta = () => {
+		livePreviewView.setMeta(buildPayload(), livePreviewStats);
+	};
+	const requestLivePreview = async () => {
+		const seq = ++livePreviewSeq;
+		const content = draft.content || "";
+		livePreviewStatus.textContent = "更新中…";
+		livePreviewStatus.dataset.state = "updating";
+		try {
+			const result = await api("/api/preview/article", {
+				method: "POST",
+				body: { content },
+			});
+			if (seq !== livePreviewSeq) return;
+			livePreviewStats = {
+				wordCount: result.wordCount,
+				readingMinutes: result.readingMinutes,
+			};
+			livePreviewView.setHtml(result.html);
+			refreshLivePreviewMeta();
+			livePreviewStatus.textContent = result.wordCount
+				? `已更新 · ${result.wordCount} 字`
+				: "已更新";
+			livePreviewStatus.dataset.state = "ready";
+		} catch (error) {
+			if (seq !== livePreviewSeq) return;
+			livePreviewStatus.textContent = `预览失败：${error.message}`;
+			livePreviewStatus.dataset.state = "error";
+		}
+	};
+	const scheduleLivePreview = (delayMs = 280) => {
+		clearTimeout(livePreviewTimer);
+		livePreviewStatus.textContent = "等待输入…";
+		livePreviewStatus.dataset.state = "idle";
+		livePreviewTimer = setTimeout(() => requestLivePreview(), delayMs);
+	};
+	refreshLivePreviewMeta();
+	livePreviewView.setHtml("");
+
 	const pathInput = el("input", {
 		type: "text",
 		value: draft.path,
@@ -3274,6 +3386,7 @@ function renderPostEditor() {
 		draft.image,
 		(value) => {
 			draft.image = value;
+			refreshLivePreviewMeta();
 		},
 		{
 			uploadHint: "封面图已上传（已加入同步列表），请点击「保存文章」后生效",
@@ -3299,7 +3412,7 @@ function renderPostEditor() {
 	});
 	const contentArea = el("textarea", {
 		class: "code",
-		rows: 20,
+		rows: 24,
 		value: draft.content,
 		on: {
 			input: (event) => {
@@ -3336,6 +3449,8 @@ function renderPostEditor() {
 			contentArea.focus();
 			contentArea.selectionStart = contentArea.selectionEnd =
 				start + snippet.length;
+			refreshLivePreviewMeta();
+			scheduleLivePreview(60);
 			toast("图片已上传并插入正文，保存文章后一起进入同步列表", "warn", 4500);
 		} catch (error) {
 			toast(error.message, "error", 5500);
@@ -3345,26 +3460,6 @@ function renderPostEditor() {
 		}
 	});
 
-	const buildPayload = () => {
-		const payload = {
-			title: draft.title,
-			slug: draft.slug,
-			published: draft.published,
-			description: draft.description,
-			image: draft.image,
-			tags: draft.tagsText
-				.split(",")
-				.map((item) => item.trim())
-				.filter(Boolean),
-			category: draft.category,
-			pinned: Boolean(draft.pinned),
-			draft: Boolean(draft.draft),
-			lang: draft.lang,
-			content: draft.content,
-		};
-		if (isCreate) payload.path = draft.path;
-		return payload;
-	};
 	const previewBtn = el("button", {
 		type: "button",
 		class: "btn",
@@ -3436,7 +3531,7 @@ function renderPostEditor() {
 		);
 	}
 
-	const form = el(
+	const editorGrid = el(
 		"div",
 		{ class: "post-editor-grid" },
 		el("div", { class: "span-2" }, postField("标题", "title", titleInput)),
@@ -3496,7 +3591,7 @@ function renderPostEditor() {
 		),
 		el(
 			"div",
-			{ class: "field span-2" },
+			{ class: "field span-2 post-editor-content" },
 			el(
 				"div",
 				{ class: "field-label" },
@@ -3511,12 +3606,26 @@ function renderPostEditor() {
 			),
 			contentArea,
 		),
+	);
+	const form = el(
+		"div",
+		{ class: "post-editor-layout" },
 		el(
 			"div",
-			{ class: "span-2" },
+			{ class: "post-editor-main" },
+			editorGrid,
 			el("div", { class: "form-actions" }, ...actions),
 		),
+		livePreviewPanel,
 	);
+	form.addEventListener("input", (event) => {
+		refreshLivePreviewMeta();
+		if (event.target === contentArea) scheduleLivePreview();
+	});
+	form.addEventListener("change", () => {
+		refreshLivePreviewMeta();
+	});
+	requestLivePreview();
 	return el(
 		"div",
 		{ class: "panel" },
@@ -3533,7 +3642,7 @@ function renderPostEditor() {
 				}),
 				el("p", {
 					class: "muted",
-					text: "Frontmatter 字段与 Markdown 正文一起保存；点击「预览文章」可查看未保存草稿的渲染效果，保存后加入同步列表并手动同步部署。",
+					text: "左侧编辑 Markdown，右侧实时预览（约 280ms 防抖更新）；可切换亮色/深色预览，也会随标题、封面、摘要、标签实时变化。点击「预览文章」可放大查看，保存后加入同步列表并手动同步部署。",
 				}),
 			),
 		),
