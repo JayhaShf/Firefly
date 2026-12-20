@@ -24,7 +24,7 @@
 		"title": "JayhaShf 的博客",
 		"logo": {
 			"type": "image",
-			"value": "assets/images/logo/firefly-light.png",
+			"value": "",
 			"valueDark": "assets/images/logo/firefly-dark.png",
 			"alt": "🍀"
 		}
