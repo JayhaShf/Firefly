@@ -2,7 +2,7 @@
 	"page": {
 		"title": "",
 		"description": "",
-		"showCustomContent": true,
+		"showCustomContent": false,
 		"showComment": true,
 		"randomizeSort": false
 	},
