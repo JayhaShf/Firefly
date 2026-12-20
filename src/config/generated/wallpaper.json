@@ -1,6 +1,6 @@
 {
 	"mode": "banner",
-	"playerEnable": true,
+	"playerEnable": false,
 	"src": {
 		"desktop": [
 			"assets/images/DesktopWallpaper/d1.avif",
