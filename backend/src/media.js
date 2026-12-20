@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 
-const EXT_MIME = {
+export const EXT_MIME = {
 	".png": "image/png",
 	".jpg": "image/jpeg",
 	".jpeg": "image/jpeg",

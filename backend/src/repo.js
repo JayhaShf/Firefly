@@ -3,6 +3,20 @@ import path from "node:path";
 
 const POSTS_PREFIX = "src/content/posts/";
 const POST_FILE_RE = /\.(md|mdx)$/i;
+const ASSET_ROOTS = ["src/assets/", "src/content/", "public/"];
+const ASSET_EXT_RE =
+	/\.(png|jpe?g|webp|avif|gif|svg|ico|bmp|mp3|wav|ogg|m4a|flac|aac|mp4|webm|mov)$/i;
+
+export function isAssetFilePath(filePath) {
+	if (!ASSET_EXT_RE.test(filePath)) return false;
+	if (
+		filePath.startsWith("public/pio/models/") ||
+		filePath.startsWith("public/uploads/")
+	) {
+		return false;
+	}
+	return ASSET_ROOTS.some((root) => filePath.startsWith(root));
+}
 
 function sleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
@@ -70,6 +84,54 @@ export class GitHubRepoClient {
 			if (error.status === 404) return null;
 			throw error;
 		}
+	}
+
+	async getFileBuffer(filePath) {
+		try {
+			return await this.requestRaw(
+				`/repos/${this.repo}/contents/${encodePath(filePath)}?ref=${encodeURIComponent(this.branch)}`,
+			);
+		} catch (error) {
+			if (error.status === 404) return null;
+			throw error;
+		}
+	}
+
+	async requestRaw(endpoint) {
+		const response = await fetch(`${this.apiBase}${endpoint}`, {
+			method: "GET",
+			headers: {
+				Accept: "application/vnd.github.raw",
+				Authorization: `Bearer ${this.token}`,
+				"X-GitHub-Api-Version": "2022-11-28",
+				"User-Agent": "firefly-admin-backend",
+			},
+		});
+		if (!response.ok) {
+			const text = await response.text().catch(() => "");
+			const error = new Error(
+				`GitHub API ${response.status}: ${text || response.statusText}`,
+			);
+			error.status = response.status;
+			throw error;
+		}
+		return Buffer.from(await response.arrayBuffer());
+	}
+
+	async listBlobEntries() {
+		const { treeSha } = await this.getBranchHead();
+		const tree = await this.request(
+			"GET",
+			`/repos/${this.repo}/git/trees/${treeSha}?recursive=1`,
+		);
+		return (tree.tree || [])
+			.filter((entry) => entry.type === "blob" && isAssetFilePath(entry.path))
+			.map((entry) => ({
+				path: entry.path,
+				sha: entry.sha || null,
+				size: entry.size ?? null,
+				revision: entry.sha || null,
+			}));
 	}
 
 	async getBlobText(sha) {
@@ -221,6 +283,47 @@ export class LocalRepoClient {
 			if (error.code === "ENOENT") return null;
 			throw error;
 		}
+	}
+
+	async getFileBuffer(filePath) {
+		try {
+			return await fs.readFile(this.resolve(filePath));
+		} catch (error) {
+			if (error.code === "ENOENT") return null;
+			throw error;
+		}
+	}
+
+	async listBlobEntries() {
+		const results = [];
+		for (const root of ["src/assets", "src/content", "public"]) {
+			const rootDir = this.resolve(root);
+			async function walk(dir, prefix) {
+				let entries;
+				try {
+					entries = await fs.readdir(dir, { withFileTypes: true });
+				} catch (error) {
+					if (error.code === "ENOENT") return;
+					throw error;
+				}
+				for (const entry of entries) {
+					const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+					if (entry.isDirectory()) {
+						await walk(path.join(dir, entry.name), relative);
+					} else if (entry.isFile() && isAssetFilePath(relative)) {
+						const stat = await fs.stat(path.join(dir, entry.name));
+						results.push({
+							path: relative,
+							sha: null,
+							size: stat.size,
+							revision: String(stat.mtimeMs),
+						});
+					}
+				}
+			}
+			await walk(rootDir, root);
+		}
+		return results.sort((a, b) => a.path.localeCompare(b.path));
 	}
 
 	async listPostFiles() {

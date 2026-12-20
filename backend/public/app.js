@@ -240,6 +240,10 @@ const state = {
 	settings: {},
 	posts: [],
 	media: [],
+	mediaSubTab: "assets",
+	assets: null,
+	assetsLoading: false,
+	assetEpoch: Date.now(),
 	sync: null,
 	tab: "posts",
 	dirty: false,
@@ -388,7 +392,10 @@ function applySyncResult(result) {
 
 function updateNavCounts() {
 	if (!state.ui) return;
-	const counts = { posts: state.posts.length, media: state.media.length };
+	const counts = {
+		posts: state.posts.length,
+		media: state.media.length + (state.assets?.length ?? 0),
+	};
 	for (const [id, node] of state.ui.navCounts) {
 		node.textContent = String(counts[id] ?? 0);
 	}
@@ -649,17 +656,35 @@ function markDirty() {
 	state.dirty = true;
 }
 
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|avif|gif|svg|ico|bmp)$/i;
+
+function fileExtensionOf(value) {
+	const clean = String(value).split(/[?#]/)[0].toLowerCase();
+	const slash = clean.lastIndexOf("/");
+	const dot = clean.lastIndexOf(".");
+	return dot > slash ? clean.slice(dot) : "";
+}
+
 function previewSrc(value) {
 	if (typeof value !== "string" || !value) return null;
 	if (value.startsWith("/uploads/")) {
-		return `/api/media/file?name=${encodeURIComponent(value.slice("/uploads/".length))}`;
+		if (!IMAGE_EXT_RE.test(fileExtensionOf(value))) return null;
+		return `/api/media/file?name=${encodeURIComponent(value.slice("/uploads/".length))}&v=${state.assetEpoch}`;
 	}
-	if (/^https?:\/\//i.test(value)) return value;
-	return null;
+	if (/^https?:\/\//i.test(value)) {
+		const ext = fileExtensionOf(value);
+		if (ext && !IMAGE_EXT_RE.test(ext)) return null;
+		return value;
+	}
+	if (/^data:image\//i.test(value)) return value;
+	if (value.startsWith("#") || !IMAGE_EXT_RE.test(fileExtensionOf(value))) {
+		return null;
+	}
+	return `/api/asset?ref=${encodeURIComponent(value)}&v=${state.assetEpoch}`;
 }
 
-async function uploadLocalFile(file) {
-	const base64 = await new Promise((resolve, reject) => {
+async function readFileBase64(file) {
+	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onload = () => {
 			const result = String(reader.result || "");
@@ -670,6 +695,10 @@ async function uploadLocalFile(file) {
 		reader.onerror = () => reject(new Error("读取文件失败"));
 		reader.readAsDataURL(file);
 	});
+}
+
+async function uploadLocalFile(file) {
+	const base64 = await readFileBase64(file);
 	const result = await api("/api/media", {
 		method: "POST",
 		body: { filename: file.name, data: base64 },
@@ -1637,6 +1666,281 @@ function formatBytes(size) {
 	return `${(size / 1024 / 1024).toFixed(2)} MB`;
 }
 
+async function copyText(text) {
+	try {
+		await navigator.clipboard.writeText(text);
+		toast(`已复制：${text}`, "ok", 2200);
+	} catch {
+		toast(`请手动复制：${text}`, "ok", 5000);
+	}
+}
+
+function assetCategoryLabel(category) {
+	return (
+		{
+			"src/assets": "主题资源 src/assets",
+			public: "公共资源 public",
+			"src/content": "内容资源 src/content",
+		}[category] || category
+	);
+}
+
+async function loadAssets() {
+	if (state.assetsLoading) return;
+	state.assetsLoading = true;
+	if (state.tab === "media" && state.mediaSubTab === "assets") renderContent();
+	try {
+		const result = await api("/api/assets");
+		state.assets = result.assets || [];
+	} catch (error) {
+		state.assets = [];
+		toast(`读取站点资源失败：${error.message}`, "error", 6500);
+	} finally {
+		state.assetsLoading = false;
+		updateNavCounts();
+		if (state.tab === "media" && state.mediaSubTab === "assets") {
+			renderContent();
+		}
+	}
+}
+
+async function replaceRepoAsset(asset, file) {
+	const base64 = await readFileBase64(file);
+	const result = await api(
+		`/api/assets/replace?path=${encodeURIComponent(asset.path)}`,
+		{ method: "POST", body: { filename: file.name, data: base64 } },
+	);
+	applySyncResult(result.sync);
+	state.assetEpoch = Date.now();
+	if (Array.isArray(state.assets) && result.asset) {
+		const index = state.assets.findIndex((item) => item.path === asset.path);
+		if (index !== -1) state.assets[index] = result.asset;
+	}
+	toast(`已替换：${asset.path}`, "ok", 3000);
+	renderContent();
+}
+
+async function deleteRepoAsset(asset) {
+	if (
+		!window.confirm(
+			`确定从仓库删除 ${asset.path}？\n后台会检查页面配置和文章引用并阻止误删；源码中硬编码引用的资源不会被检测，请确认后再删。`,
+		)
+	) {
+		return;
+	}
+	try {
+		const result = await api(
+			`/api/assets?path=${encodeURIComponent(asset.path)}`,
+			{ method: "DELETE" },
+		);
+		applySyncResult(result.sync);
+		state.assets = (state.assets || []).filter(
+			(item) => item.path !== asset.path,
+		);
+		updateNavCounts();
+		renderContent();
+		toast(`已删除：${asset.path}`, "ok", 2800);
+	} catch (error) {
+		toast(error.message, "error", 6500);
+	}
+}
+
+function renderUploadsGrid() {
+	if (!state.media.length) {
+		return el("div", {
+			class: "empty-state",
+			text: "还没有上传过文件。上传图片、音频或视频后会生成 /uploads/... 路径。",
+		});
+	}
+	const grid = el("div", { class: "media-grid" });
+	for (const item of state.media) {
+		const thumb = el("div", { class: "media-thumb" });
+		if (item.mime.startsWith("image/")) {
+			thumb.append(
+				el("img", { src: item.url, alt: item.filename, loading: "lazy" }),
+			);
+		} else if (item.mime.startsWith("video/")) {
+			thumb.append(
+				el("video", {
+					src: item.url,
+					muted: true,
+					preload: "metadata",
+				}),
+			);
+		} else if (item.mime.startsWith("audio/")) {
+			thumb.append(el("span", { text: "音频文件" }));
+		} else {
+			thumb.append(el("span", { text: item.mime }));
+		}
+		grid.append(
+			el(
+				"div",
+				{ class: "media-card" },
+				thumb,
+				el(
+					"div",
+					{ class: "media-body" },
+					el("div", { class: "media-name", text: item.filename }),
+					el("div", { class: "media-path", text: item.publicUrl }),
+					el(
+						"div",
+						{ class: "post-meta" },
+						el("span", { text: formatBytes(item.size) }),
+						el(
+							"span",
+							{ class: `badge ${item.synced ? "green" : "warn"}` },
+							item.synced ? "已同步" : "待同步",
+						),
+					),
+					el(
+						"div",
+						{ class: "media-actions" },
+						el("button", {
+							type: "button",
+							class: "btn small",
+							text: "复制路径",
+							on: { click: () => copyText(item.publicUrl) },
+						}),
+						el("button", {
+							type: "button",
+							class: "btn small danger",
+							text: "删除",
+							on: {
+								click: async () => {
+									if (!window.confirm(`确定删除 ${item.filename}？`)) return;
+									try {
+										const result = await api(
+											`/api/media?filename=${encodeURIComponent(item.filename)}`,
+											{ method: "DELETE" },
+										);
+										applySyncResult(result.sync);
+										state.media = state.media.filter(
+											(mediaItem) => mediaItem.filename !== item.filename,
+										);
+										updateNavCounts();
+										renderContent();
+										toast("文件已删除", "ok", 2400);
+									} catch (error) {
+										toast(error.message, "error", 5500);
+									}
+								},
+							},
+						}),
+					),
+				),
+			),
+		);
+	}
+	return grid;
+}
+
+function renderAssetsGrid() {
+	if (state.assets === null && state.assetsLoading) {
+		return el("div", { class: "loading-inline", text: "正在读取仓库资源…" });
+	}
+	if (!state.assets?.length) {
+		return el("div", {
+			class: "empty-state",
+			text: "仓库里没有可管理的图片、音频或视频资源。",
+		});
+	}
+	const grid = el("div", { class: "media-grid" });
+	for (const asset of state.assets) {
+		const thumb = el("div", { class: "media-thumb" });
+		if (asset.kind === "image") {
+			const img = el("img", {
+				src: asset.previewUrl,
+				alt: asset.name,
+				loading: "lazy",
+			});
+			img.addEventListener("error", () => {
+				img.remove();
+				thumb.append(el("span", { text: "预览不可用" }));
+			});
+			thumb.append(img);
+		} else if (asset.kind === "video") {
+			thumb.append(
+				el("video", {
+					src: asset.previewUrl,
+					muted: true,
+					preload: "metadata",
+				}),
+			);
+		} else if (asset.kind === "audio") {
+			thumb.append(el("span", { text: "音频文件" }));
+		} else {
+			thumb.append(el("span", { text: asset.mime }));
+		}
+		const replaceInput = el("input", {
+			type: "file",
+			accept: "image/*,audio/*,video/*",
+			hidden: true,
+		});
+		replaceInput.addEventListener("change", async () => {
+			const file = replaceInput.files?.[0];
+			if (!file) return;
+			replaceInput.disabled = true;
+			try {
+				await replaceRepoAsset(asset, file);
+			} catch (error) {
+				toast(error.message, "error", 6500);
+			} finally {
+				replaceInput.disabled = false;
+				replaceInput.value = "";
+			}
+		});
+		const metaParts = [assetCategoryLabel(asset.category)];
+		if (asset.size !== null && asset.size !== undefined) {
+			metaParts.push(formatBytes(asset.size));
+		}
+		grid.append(
+			el(
+				"div",
+				{ class: "media-card" },
+				thumb,
+				el(
+					"div",
+					{ class: "media-body" },
+					el("div", { class: "media-name", text: asset.name }),
+					el("div", { class: "media-path", text: asset.path }),
+					el("div", { class: "media-path", text: `引用：${asset.ref}` }),
+					el(
+						"div",
+						{ class: "post-meta" },
+						el("span", { text: metaParts.join(" · ") }),
+						el("span", { class: "badge", text: asset.mime }),
+					),
+					el(
+						"div",
+						{ class: "media-actions" },
+						el("button", {
+							type: "button",
+							class: "btn small",
+							text: "复制引用",
+							on: { click: () => copyText(asset.ref) },
+						}),
+						el("button", {
+							type: "button",
+							class: "btn small",
+							text: "替换",
+							title: "替换文件需保持原扩展名不变",
+							on: { click: () => replaceInput.click() },
+						}),
+						replaceInput,
+						el("button", {
+							type: "button",
+							class: "btn small danger",
+							text: "删除",
+							on: { click: () => deleteRepoAsset(asset) },
+						}),
+					),
+				),
+			),
+		);
+	}
+	return grid;
+}
+
 function renderMedia() {
 	const uploadInput = el("input", {
 		type: "file",
@@ -1673,97 +1977,45 @@ function renderMedia() {
 			}
 		}
 	});
-	const grid = el("div", { class: "media-grid" });
-	if (!state.media.length) {
-		grid.append(
-			el("div", {
-				class: "empty-state",
-				style: "grid-column:1/-1",
-				text: "媒体库还是空的。上传图片、音频或视频后会生成 /uploads/... 路径。",
-			}),
-		);
+	if (
+		state.mediaSubTab === "assets" &&
+		state.assets === null &&
+		!state.assetsLoading
+	) {
+		queueMicrotask(() => loadAssets());
 	}
-	for (const item of state.media) {
-		const thumb = el("div", { class: "media-thumb" });
-		if (item.mime.startsWith("image/")) {
-			thumb.append(
-				el("img", { src: item.url, alt: item.filename, loading: "lazy" }),
-			);
-		} else if (item.mime.startsWith("video/")) {
-			thumb.append(
-				el("video", { src: item.url, muted: true, preload: "metadata" }),
-			);
-		} else {
-			thumb.append(el("span", { text: item.mime }));
-		}
-		grid.append(
-			el(
-				"div",
-				{ class: "media-card" },
-				thumb,
-				el(
-					"div",
-					{ class: "media-body" },
-					el("div", { class: "media-name", text: item.filename }),
-					el("div", { class: "media-path", text: item.publicUrl }),
-					el(
-						"div",
-						{ class: "post-meta" },
-						el("span", { text: formatBytes(item.size) }),
-						el(
-							"span",
-							{ class: `badge ${item.synced ? "green" : "warn"}` },
-							item.synced ? "已同步" : "待同步",
-						),
-					),
-					el(
-						"div",
-						{ class: "media-actions" },
-						el("button", {
-							type: "button",
-							class: "btn small",
-							text: "复制路径",
-							on: {
-								click: async () => {
-									try {
-										await navigator.clipboard.writeText(item.publicUrl);
-										toast("已复制路径", "ok", 1800);
-									} catch {
-										toast(`路径：${item.publicUrl}`, "ok", 5000);
-									}
-								},
-							},
-						}),
-						el("button", {
-							type: "button",
-							class: "btn small danger",
-							text: "删除",
-							on: {
-								click: async () => {
-									if (!window.confirm(`确定删除 ${item.filename}？`)) return;
-									try {
-										const result = await api(
-											`/api/media?filename=${encodeURIComponent(item.filename)}`,
-											{ method: "DELETE" },
-										);
-										applySyncResult(result.sync);
-										state.media = state.media.filter(
-											(mediaItem) => mediaItem.filename !== item.filename,
-										);
-										updateNavCounts();
-										renderContent();
-										toast("文件已删除", "ok", 2400);
-									} catch (error) {
-										toast(error.message, "error", 5500);
-									}
-								},
-							},
-						}),
-					),
-				),
-			),
-		);
-	}
+	const assetCount =
+		state.assets !== null
+			? ` (${state.assets.length})`
+			: state.assetsLoading
+				? " (读取中)"
+				: "";
+	const subTabs = el(
+		"div",
+		{ class: "subtabs" },
+		el("button", {
+			type: "button",
+			class: `subtab ${state.mediaSubTab === "assets" ? "active" : ""}`,
+			text: `站点资源${assetCount}`,
+			on: {
+				click: () => {
+					state.mediaSubTab = "assets";
+					renderContent();
+				},
+			},
+		}),
+		el("button", {
+			type: "button",
+			class: `subtab ${state.mediaSubTab === "uploads" ? "active" : ""}`,
+			text: `已上传 (${state.media.length})`,
+			on: {
+				click: () => {
+					state.mediaSubTab = "uploads";
+					renderContent();
+				},
+			},
+		}),
+	);
 	return el(
 		"div",
 		{ class: "panel" },
@@ -1776,12 +2028,13 @@ function renderMedia() {
 				el("h2", { text: "媒体库" }),
 				el("p", {
 					class: "muted",
-					text: "上传的图片/音频/视频会保存到 public/uploads/ 并提交到 GitHub，可在配置和文章中引用 /uploads/文件名。",
+					text: "预览、替换、删除仓库里的图片/音频/视频；新上传文件保存在 public/uploads/ 并提交到 GitHub。",
 				}),
 			),
 			el("div", { class: "actions" }, uploadInput, uploadBtn),
 		),
-		grid,
+		subTabs,
+		state.mediaSubTab === "uploads" ? renderUploadsGrid() : renderAssetsGrid(),
 	);
 }
 

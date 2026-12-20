@@ -3,6 +3,13 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	deleteAsset,
+	listAssets,
+	readAssetBytes,
+	replaceAsset,
+	resolveAssetRef,
+} from "./assets.js";
+import {
 	buildGithubAuthorizeUrl,
 	createSession,
 	exchangeGithubCode,
@@ -450,6 +457,81 @@ async function handleRequest(req, res) {
 			return;
 		}
 
+		if (pathname === "/api/assets" && method === "GET") {
+			const assets = await listAssets(repoClient);
+			sendJson(res, 200, { assets });
+			return;
+		}
+
+		if (pathname === "/api/asset" && method === "GET") {
+			const assets = await listAssets(repoClient);
+			let asset = null;
+			const pathParam = url.searchParams.get("path");
+			const refParam = url.searchParams.get("ref");
+			if (pathParam) {
+				asset = assets.find((item) => item.path === pathParam) || null;
+			} else if (refParam) {
+				const resolved = resolveAssetRef(refParam, assets);
+				if (resolved) {
+					asset = assets.find((item) => item.path === resolved) || null;
+				}
+			}
+			if (!asset) throw new HttpError(404, "资源不存在");
+			const buffer = await readAssetBytes({
+				repoClient,
+				dataDir: config.dataDir,
+				asset,
+			});
+			if (!buffer) throw new HttpError(404, "资源不存在");
+			const etag = `"${asset.revision || asset.sha || buffer.length}"`;
+			if (req.headers["if-none-match"] === etag) {
+				res.writeHead(304, {
+					ETag: etag,
+					"Cache-Control": "private, max-age=3600",
+				});
+				res.end();
+				return;
+			}
+			res.writeHead(200, {
+				"Content-Type": asset.mime,
+				"Content-Length": buffer.length,
+				"Cache-Control": "private, max-age=86400",
+				ETag: etag,
+				"Content-Security-Policy":
+					"default-src 'none'; style-src 'unsafe-inline'",
+				"Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(asset.name)}`,
+			});
+			res.end(buffer);
+			return;
+		}
+
+		if (pathname === "/api/assets/replace" && method === "POST") {
+			const repoPath = url.searchParams.get("path") || "";
+			const body = await readBody(req, config.maxBodyBytes);
+			const result = await replaceAsset({
+				repoClient,
+				sync,
+				config,
+				repoPath,
+				filename: body.filename,
+				data: body.data,
+			});
+			sendJson(res, 200, result);
+			return;
+		}
+
+		if (pathname === "/api/assets" && method === "DELETE") {
+			const repoPath = url.searchParams.get("path") || "";
+			const result = await deleteAsset({
+				db,
+				sync,
+				repoClient,
+				repoPath,
+			});
+			sendJson(res, 200, result);
+			return;
+		}
+
 		if (pathname === "/api/media" && method === "GET") {
 			sendJson(res, 200, { media: listMedia(db) });
 			return;
@@ -513,8 +595,11 @@ const server = http.createServer(async (req, res) => {
 		const status = error.status || 500;
 		if (status >= 500) console.error("[request]", req.method, req.url, error);
 		if (!res.headersSent) {
-			if (error instanceof HttpError) {
-				sendJson(res, status, { error: error.message });
+			if (error instanceof HttpError || status < 500) {
+				sendJson(res, status, {
+					error:
+						error.message || (status < 500 ? "请求错误" : "服务器内部错误"),
+				});
 			} else {
 				sendJson(res, status, {
 					error:

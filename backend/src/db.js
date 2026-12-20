@@ -246,6 +246,12 @@ export class AdminDb {
 		this.raw.prepare("DELETE FROM posts WHERE path = ?").run(filePath);
 	}
 
+	listPostTexts() {
+		return this.raw
+			.prepare("SELECT path, title, image, content, extra_json FROM posts")
+			.all();
+	}
+
 	// ── media ─────────────────────────────────────────────
 	insertMedia(record) {
 		const result = this.raw
