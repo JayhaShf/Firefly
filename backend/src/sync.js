@@ -2,6 +2,7 @@ import { seedPosts } from "./posts.js";
 import {
 	FOOTER_FILE,
 	JSON_SETTING_FILES,
+	mergeSettingDefaults,
 	serializeSetting,
 } from "./settings.js";
 
@@ -21,7 +22,47 @@ export async function seedFromRepo(db, repoClient) {
 			throw new Error(`${filePath} 不是有效的 JSON`);
 		}
 		templates[key] = parsed;
-		if (db.getSetting(key) === null) {
+		const stored = db.getSetting(key);
+		if (stored === null) {
+			db.setSetting(key, serializeSetting(key, parsed));
+			continue;
+		}
+		try {
+			const existing = JSON.parse(stored);
+			const merged = mergeSettingDefaults(parsed, existing);
+			if (key === "site") {
+				if (
+					merged.navbar?.logo &&
+					!merged.navbar.logo.value &&
+					parsed.navbar?.logo?.value
+				) {
+					merged.navbar.logo.value = parsed.navbar.logo.value;
+				}
+				if (
+					Array.isArray(merged.favicon) &&
+					merged.favicon.every(
+						(item) =>
+							!item.src ||
+							item.src === "/favicon/firefly-32.png" ||
+							item.src === "/favicon/favicon-32.png",
+					) &&
+					Array.isArray(parsed.favicon) &&
+					parsed.favicon.some((item) => item.theme)
+				) {
+					merged.favicon = parsed.favicon;
+				}
+				if (Array.isArray(merged.favicon)) {
+					merged.favicon = merged.favicon.map((item) => ({
+						src: item.src ?? "",
+						theme: item.theme ?? "",
+						sizes: item.sizes ?? "",
+					}));
+				}
+			}
+			if (JSON.stringify(merged) !== JSON.stringify(existing)) {
+				db.setSetting(key, serializeSetting(key, merged));
+			}
+		} catch {
 			db.setSetting(key, serializeSetting(key, parsed));
 		}
 	}
@@ -59,6 +100,15 @@ export class SyncService {
 			mode: this.repo.mode,
 			repo: this.repo.mode === "github" ? this.config.github.repo : null,
 			branch: this.repo.mode === "github" ? this.config.github.branch : null,
+			pending: this.db.outboxRows().length,
+			lastSync: this.getLastSync(),
+		};
+	}
+
+	queuedStatus() {
+		return {
+			ok: true,
+			queued: true,
 			pending: this.db.outboxRows().length,
 			lastSync: this.getLastSync(),
 		};
@@ -115,6 +165,14 @@ export class SyncService {
 			deletes: [...deletes],
 		});
 		this.db.deleteOutboxRows(rows.map((row) => row.id));
+		if (result.skipped) {
+			return {
+				ok: true,
+				synced: false,
+				pending: this.db.outboxRows().length,
+				lastSync: this.getLastSync(),
+			};
+		}
 		const uploads = Object.keys(puts)
 			.filter((filePath) => filePath.startsWith("public/uploads/"))
 			.map((filePath) => filePath.slice("public/uploads/".length));
@@ -148,15 +206,5 @@ export class SyncService {
 				lastSync: this.getLastSync(),
 			};
 		}
-	}
-
-	async publishPut(filePath, content, message) {
-		this.db.enqueuePut(filePath, content, message);
-		return this.attemptFlush();
-	}
-
-	async publishDelete(filePath, message) {
-		this.db.enqueueDelete(filePath, message);
-		return this.attemptFlush();
 	}
 }

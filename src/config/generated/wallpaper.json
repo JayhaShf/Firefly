@@ -53,17 +53,20 @@
 				{
 					"name": "Email",
 					"icon": "fa7-solid:envelope",
-					"url": "mailto:xiaye@msn.com"
+					"url": "mailto:xiaye@msn.com",
+					"showName": false
 				},
 				{
 					"name": "Sponsor",
 					"icon": "material-symbols:favorite",
-					"url": "https://blog.cuteleaf.cn/sponsor/"
+					"url": "https://blog.cuteleaf.cn/sponsor/",
+					"showName": false
 				},
 				{
 					"name": "RSS",
 					"icon": "fa7-solid:rss",
-					"url": "/rss/"
+					"url": "/rss/",
+					"showName": false
 				}
 			]
 		},

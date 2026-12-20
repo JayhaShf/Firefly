@@ -3,26 +3,13 @@ import { resolvePageToggles } from "../utils/page-toggle-utils";
 import { resolveSiteLang } from "../utils/site-config-utils";
 import rawSiteAdminConfig from "./generated/site.json";
 
-type SiteAdminConfig = {
-	title: string;
-	subtitle: string;
-	description: string;
-	keywords: string[];
-	site_url: string;
-	siteStartDate: string;
-	themeColor: SiteConfig["themeColor"];
-	favicon: SiteConfig["favicon"];
-	navbar: {
-		title: string;
-		logo: NonNullable<SiteConfig["navbar"]["logo"]>;
-	};
-};
+type SiteAdminConfig = Partial<SiteConfig>;
 
 const siteAdminConfig = rawSiteAdminConfig as unknown as SiteAdminConfig;
 
 // 定义站点语言
 // 语言代码，例如：'zh_CN', 'zh_TW', 'en', 'ja', 'ru', 'ko', 'es'。
-const SITE_LANG = resolveSiteLang("zh_CN");
+const SITE_LANG = resolveSiteLang(siteAdminConfig.lang ?? "zh_CN");
 
 // 页面开关配置 - 控制特定页面的访问权限，设为false会返回404并自动隐藏对应的导航栏菜单项
 const pages = resolvePageToggles({
@@ -72,13 +59,7 @@ const defaultSiteConfig: SiteConfig = {
 	description: "JayhaShf 的个人博客，记录技术与生活。",
 
 	// 站点关键词
-	keywords: [
-		"博客",
-		"技术博客",
-		"个人博客",
-		"Astro",
-		"Firefly",
-	],
+	keywords: ["博客", "技术博客", "个人博客", "Astro", "Firefly"],
 
 	// 主题色
 	themeColor: {
@@ -381,17 +362,92 @@ const defaultSiteConfig: SiteConfig = {
 
 export const siteConfig: SiteConfig = {
 	...defaultSiteConfig,
-	title: siteAdminConfig.title,
-	subtitle: siteAdminConfig.subtitle,
-	description: siteAdminConfig.description,
-	keywords: siteAdminConfig.keywords,
-	site_url: siteAdminConfig.site_url,
-	siteStartDate: siteAdminConfig.siteStartDate,
-	themeColor: siteAdminConfig.themeColor,
-	favicon: siteAdminConfig.favicon,
+	...siteAdminConfig,
+	lang: SITE_LANG,
+	themeColor: {
+		...defaultSiteConfig.themeColor,
+		...(siteAdminConfig.themeColor ?? {}),
+	},
+	card: {
+		...defaultSiteConfig.card,
+		...(siteAdminConfig.card ?? {}),
+	},
+	favicon: siteAdminConfig.favicon ?? defaultSiteConfig.favicon,
 	navbar: {
 		...defaultSiteConfig.navbar,
-		title: siteAdminConfig.navbar.title,
-		logo: siteAdminConfig.navbar.logo,
+		...(siteAdminConfig.navbar ?? {}),
+		title: siteAdminConfig.navbar?.title ?? defaultSiteConfig.navbar.title,
+		logo: {
+			...(defaultSiteConfig.navbar.logo ?? { type: "icon", value: "" }),
+			...(siteAdminConfig.navbar?.logo ?? {}),
+		},
+	},
+	pages: resolvePageToggles({
+		...defaultSiteConfig.pages,
+		...(siteAdminConfig.pages ?? {}),
+	}),
+	postListLayout: {
+		...defaultSiteConfig.postListLayout,
+		...(siteAdminConfig.postListLayout ?? {}),
+		meta: {
+			...defaultSiteConfig.postListLayout.meta,
+			...(siteAdminConfig.postListLayout?.meta ?? {}),
+		},
+		stats: {
+			...defaultSiteConfig.postListLayout.stats,
+			...(siteAdminConfig.postListLayout?.stats ?? {}),
+		},
+		grid: {
+			...defaultSiteConfig.postListLayout.grid,
+			...(siteAdminConfig.postListLayout?.grid ?? {}),
+		},
+	},
+	pagination: {
+		...defaultSiteConfig.pagination,
+		...(siteAdminConfig.pagination ?? {}),
+	},
+	post: {
+		...defaultSiteConfig.post,
+		...(siteAdminConfig.post ?? {}),
+		rehypeCallouts: {
+			...defaultSiteConfig.post.rehypeCallouts,
+			...(siteAdminConfig.post?.rehypeCallouts ?? {}),
+		},
+		immersiveReading: {
+			enable: true,
+			defaultOn: false,
+			tocEnabled: true,
+			tocPosition: "left",
+			...defaultSiteConfig.post.immersiveReading,
+			...(siteAdminConfig.post?.immersiveReading ?? {}),
+		},
+	},
+	bilibili: {
+		...defaultSiteConfig.bilibili,
+		...(siteAdminConfig.bilibili ?? {}),
+	},
+	bangumi: {
+		...defaultSiteConfig.bangumi,
+		...(siteAdminConfig.bangumi ?? {}),
+		categories: {
+			...defaultSiteConfig.bangumi?.categories,
+			...(siteAdminConfig.bangumi?.categories ?? {}),
+		},
+	},
+	vndb: {
+		...defaultSiteConfig.vndb,
+		...(siteAdminConfig.vndb ?? {}),
+	},
+	mal: {
+		...defaultSiteConfig.mal,
+		...(siteAdminConfig.mal ?? {}),
+	},
+	imageOptimization: {
+		...defaultSiteConfig.imageOptimization,
+		...(siteAdminConfig.imageOptimization ?? {}),
+	},
+	feed: {
+		...defaultSiteConfig.feed,
+		...(siteAdminConfig.feed ?? {}),
 	},
 };

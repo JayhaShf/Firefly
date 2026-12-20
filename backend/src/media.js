@@ -114,7 +114,7 @@ export async function uploadMedia({ db, sync, config, input }) {
 		row = db.getMedia(filename);
 		created = true;
 	}
-	const syncResult = await sync.publishPut(
+	db.enqueuePut(
 		`${UPLOADS_DIR}/${filename}`,
 		buffer,
 		`chore: 上传媒体文件 ${filename}`,
@@ -123,7 +123,7 @@ export async function uploadMedia({ db, sync, config, input }) {
 	return {
 		media: toMetadata(row),
 		created,
-		sync: syncResult,
+		sync: sync.queuedStatus(),
 	};
 }
 
@@ -135,9 +135,9 @@ export async function deleteMedia({ db, sync, filename }) {
 		throw error;
 	}
 	db.deleteMedia(filename);
-	const syncResult = await sync.publishDelete(
+	db.enqueueDelete(
 		`${UPLOADS_DIR}/${filename}`,
 		`chore: 删除媒体文件 ${filename}`,
 	);
-	return { ok: true, filename, sync: syncResult };
+	return { ok: true, filename, sync: sync.queuedStatus() };
 }

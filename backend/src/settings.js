@@ -114,6 +114,52 @@ function assertStringArray(value, label) {
 	}
 }
 
+function defaultForTemplate(value) {
+	if (Array.isArray(value)) return [];
+	if (isPlainObject(value)) return mergeSettingDefaults(value, {});
+	if (typeof value === "number") return 0;
+	if (typeof value === "boolean") return false;
+	if (typeof value === "string") return "";
+	return null;
+}
+
+export function mergeSettingDefaults(template, existing) {
+	if (Array.isArray(template)) {
+		if (!Array.isArray(existing)) return template;
+		if (
+			template.length &&
+			existing.length &&
+			template.every(isPlainObject) &&
+			existing.every(isPlainObject)
+		) {
+			const commonKeys = Object.keys(template[0]).filter((key) =>
+				template.every((item) => key in item),
+			);
+			return existing.map((item) => {
+				const merged = { ...item };
+				for (const key of commonKeys) {
+					if (!(key in merged))
+						merged[key] = defaultForTemplate(template[0][key]);
+				}
+				return merged;
+			});
+		}
+		return existing;
+	}
+	if (isPlainObject(template)) {
+		const base = isPlainObject(existing) ? existing : {};
+		const merged = { ...base };
+		for (const key of Object.keys(template)) {
+			merged[key] =
+				key in base
+					? mergeSettingDefaults(template[key], base[key])
+					: template[key];
+		}
+		return merged;
+	}
+	return existing === undefined ? template : existing;
+}
+
 export function validateSetting(key, value, template) {
 	if (key === "footer") {
 		if (typeof value !== "string") {
@@ -176,6 +222,119 @@ export function validateSetting(key, value, template) {
 			["icon", "image", "url"],
 			"navbar.logo.type",
 		);
+		assertOneOf(
+			value.lang,
+			["en", "zh_CN", "zh_TW", "ja", "ru", "ko", "es"],
+			"lang",
+		);
+		if (
+			typeof value.pageWidth !== "number" ||
+			value.pageWidth < 40 ||
+			value.pageWidth > 320
+		) {
+			throw new Error("pageWidth 应在 40-320 之间");
+		}
+		assertOneOf(value.navbar.menuAlign, ["left", "center"], "navbar.menuAlign");
+		assertOneOf(
+			value.navbar.navbarMode,
+			["static", "fixed", "dynamic"],
+			"navbar.navbarMode",
+		);
+		assertOneOf(value.categoryStyle, ["pill", "rectangle"], "categoryStyle");
+		assertOneOf(value.tagStyle, ["pill", "pill-gray", "rectangle"], "tagStyle");
+		assertOneOf(
+			value.postListLayout?.defaultMode,
+			["list", "grid"],
+			"postListLayout.defaultMode",
+		);
+		assertOneOf(
+			value.postListLayout?.mobileDefaultMode,
+			["list", "grid"],
+			"postListLayout.mobileDefaultMode",
+		);
+		assertOneOf(
+			value.postListLayout?.coverPosition,
+			["left", "right"],
+			"postListLayout.coverPosition",
+		);
+		assertOneOf(
+			value.postListLayout?.tagsPosition,
+			["meta", "bottom"],
+			"postListLayout.tagsPosition",
+		);
+		assertOneOf(
+			value.postListLayout?.tagsBottomStyle,
+			["chip", "text"],
+			"postListLayout.tagsBottomStyle",
+		);
+		assertOneOf(
+			value.post?.rehypeCallouts?.theme,
+			["github", "obsidian", "vitepress", "docusaurus"],
+			"post.rehypeCallouts.theme",
+		);
+		assertOneOf(
+			value.post?.immersiveReading?.tocPosition,
+			["left", "right"],
+			"post.immersiveReading.tocPosition",
+		);
+		if (
+			!Number.isInteger(value.pagination?.postsPerPage) ||
+			value.pagination.postsPerPage < 1
+		) {
+			throw new Error("pagination.postsPerPage 应为正整数");
+		}
+		assertOneOf(
+			value.imageOptimization?.formats,
+			["avif", "webp", "both"],
+			"imageOptimization.formats",
+		);
+		const quality = value.imageOptimization?.quality;
+		if (typeof quality !== "number" || quality < 1 || quality > 100) {
+			throw new Error("imageOptimization.quality 应在 1-100 之间");
+		}
+		assertOneOf(
+			value.feed?.contentMode,
+			["full", "summary"],
+			"feed.contentMode",
+		);
+		for (const section of ["bangumi", "vndb", "mal"]) {
+			if (value[section]) {
+				if (section !== "mal") {
+					assertOneOf(
+						value[section].mode,
+						["static", "dynamic"],
+						`${section}.mode`,
+					);
+				}
+				assertOneOf(
+					value[section].nsfw,
+					["off", "blur", "hide"],
+					`${section}.nsfw`,
+				);
+			}
+		}
+		if (Array.isArray(value.bangumi?.categoryOrder)) {
+			for (const category of value.bangumi.categoryOrder) {
+				assertOneOf(
+					category,
+					["anime", "book", "music", "game"],
+					"bangumi.categoryOrder",
+				);
+			}
+		}
+		if (Array.isArray(value.favicon)) {
+			for (const favicon of value.favicon) {
+				if (typeof favicon.src !== "string" || !favicon.src.trim()) {
+					throw new Error("favicon.src 不能为空");
+				}
+				if (favicon.theme && !["light", "dark"].includes(favicon.theme)) {
+					throw new Error("favicon.theme 只能是 light / dark / 留空");
+				}
+				if (typeof favicon.sizes !== "string") {
+					throw new Error("favicon.sizes 应为字符串");
+				}
+			}
+		}
 	}
 	if (key === "wallpaper") {
 		assertOneOf(
@@ -218,6 +377,18 @@ export function validateSetting(key, value, template) {
 			["semi", "semifull", "none"],
 			"fullscreen.navbar.transparentMode",
 		);
+	}
+	if (key === "announcement") {
+		if (value.icon !== undefined && typeof value.icon !== "string") {
+			throw new Error("announcement.icon 应为字符串");
+		}
+		if (value.type !== undefined) {
+			assertOneOf(
+				value.type,
+				["info", "warning", "success", "error"],
+				"announcement.type",
+			);
+		}
 	}
 	if (key === "profile") {
 		if (typeof value.name !== "string" || !value.name.trim()) {

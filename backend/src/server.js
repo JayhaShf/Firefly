@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	deleteAsset,
+	invalidateAssetCache,
 	listAssets,
 	readAssetBytes,
 	replaceAsset,
@@ -56,11 +57,30 @@ const db = new AdminDb(config.dataDir);
 const repoClient = createRepoClient(config);
 const templates = await seedFromRepo(db, repoClient);
 const sync = new SyncService({ db, repoClient, config });
-if (db.outboxRows().length) {
-	const result = await sync.attemptFlush();
-	if (!result.ok) {
-		console.error("[startup] pending outbox sync failed:", result.error);
+
+const UNDO_TTL_MS = 120_000;
+const undoStore = new Map();
+
+function pruneUndoStore() {
+	const now = Date.now();
+	for (const [token, entry] of undoStore) {
+		if (entry.expiresAt <= now) undoStore.delete(token);
 	}
+}
+
+function storeUndo(entry) {
+	pruneUndoStore();
+	const token = randomToken(18);
+	undoStore.set(token, { ...entry, expiresAt: Date.now() + UNDO_TTL_MS });
+	return token;
+}
+
+function takeUndo(token) {
+	if (typeof token !== "string" || !token) return null;
+	pruneUndoStore();
+	const entry = undoStore.get(token) || null;
+	if (entry) undoStore.delete(token);
+	return entry;
 }
 
 function applyCommonHeaders(res) {
@@ -345,8 +365,26 @@ async function handleRequest(req, res) {
 			return;
 		}
 
+		if (pathname === "/api/sync/pending" && method === "GET") {
+			const items = db.outboxRows().map((row) => ({
+				id: row.id,
+				path: row.path,
+				action: row.action,
+				size: row.content ? row.content.length : null,
+				message: row.message || "",
+				createdAt: row.created_at,
+			}));
+			sendJson(res, 200, {
+				items,
+				pending: items.length,
+				lastSync: sync.getLastSync(),
+			});
+			return;
+		}
+
 		if (pathname === "/api/sync" && method === "POST") {
 			const result = await sync.attemptFlush();
+			if (result.ok) invalidateAssetCache();
 			sendJson(res, result.ok ? 200 : 502, result);
 			return;
 		}
@@ -371,12 +409,13 @@ async function handleRequest(req, res) {
 			}
 			const serialized = serializeSetting(key, validated);
 			db.setSetting(key, serialized);
-			const syncResult = await sync.publishPut(
-				settingFilePath(key),
-				serialized,
-				`chore: 更新${key}配置`,
-			);
-			sendJson(res, 200, { ok: true, key, value: validated, sync: syncResult });
+			db.enqueuePut(settingFilePath(key), serialized, `chore: 更新${key}配置`);
+			sendJson(res, 200, {
+				ok: true,
+				key,
+				value: validated,
+				sync: sync.queuedStatus(),
+			});
 			return;
 		}
 
@@ -406,14 +445,14 @@ async function handleRequest(req, res) {
 			}
 			db.insertPost(post);
 			const markdown = serializePostFile(post);
-			const syncResult = await sync.publishPut(
+			db.enqueuePut(
 				`${POSTS_DIR}/${post.path}`,
 				markdown,
 				`feat: 新建文章《${post.title}》`,
 			);
 			sendJson(res, 201, {
 				post: rowToPost(db.getPost(post.path)),
-				sync: syncResult,
+				sync: sync.queuedStatus(),
 			});
 			return;
 		}
@@ -432,14 +471,14 @@ async function handleRequest(req, res) {
 			}
 			db.updatePost(filePath, post);
 			const markdown = serializePostFile(post);
-			const syncResult = await sync.publishPut(
+			db.enqueuePut(
 				`${POSTS_DIR}/${filePath}`,
 				markdown,
 				`docs: 更新文章《${post.title}》`,
 			);
 			sendJson(res, 200, {
 				post: rowToPost(db.getPost(filePath)),
-				sync: syncResult,
+				sync: sync.queuedStatus(),
 			});
 			return;
 		}
@@ -448,23 +487,30 @@ async function handleRequest(req, res) {
 			const filePath = url.searchParams.get("path") || "";
 			const row = db.getPost(filePath);
 			if (!row) throw new HttpError(404, "文章不存在");
+			const snapshot = { ...row };
 			db.deletePost(filePath);
-			const syncResult = await sync.publishDelete(
+			db.enqueueDelete(
 				`${POSTS_DIR}/${filePath}`,
 				`docs: 删除文章《${row.title}》`,
 			);
-			sendJson(res, 200, { ok: true, path: filePath, sync: syncResult });
+			const undoToken = storeUndo({ kind: "post", row: snapshot });
+			sendJson(res, 200, {
+				ok: true,
+				path: filePath,
+				undoToken,
+				sync: sync.queuedStatus(),
+			});
 			return;
 		}
 
 		if (pathname === "/api/assets" && method === "GET") {
-			const assets = await listAssets(repoClient);
+			const assets = await listAssets(repoClient, { db });
 			sendJson(res, 200, { assets });
 			return;
 		}
 
 		if (pathname === "/api/asset" && method === "GET") {
-			const assets = await listAssets(repoClient);
+			const assets = await listAssets(repoClient, { db });
 			let asset = null;
 			const pathParam = url.searchParams.get("path");
 			const refParam = url.searchParams.get("ref");
@@ -481,6 +527,7 @@ async function handleRequest(req, res) {
 				repoClient,
 				dataDir: config.dataDir,
 				asset,
+				db,
 			});
 			if (!buffer) throw new HttpError(404, "资源不存在");
 			const etag = `"${asset.revision || asset.sha || buffer.length}"`;
@@ -509,6 +556,7 @@ async function handleRequest(req, res) {
 			const repoPath = url.searchParams.get("path") || "";
 			const body = await readBody(req, config.maxBodyBytes);
 			const result = await replaceAsset({
+				db,
 				repoClient,
 				sync,
 				config,
@@ -522,14 +570,110 @@ async function handleRequest(req, res) {
 
 		if (pathname === "/api/assets" && method === "DELETE") {
 			const repoPath = url.searchParams.get("path") || "";
+			const beforeAssets = await listAssets(repoClient, { db });
+			const beforeAsset =
+				beforeAssets.find((item) => item.path === repoPath) || null;
+			const beforeBuffer = beforeAsset
+				? await readAssetBytes({
+						repoClient,
+						dataDir: config.dataDir,
+						asset: beforeAsset,
+						db,
+					})
+				: null;
 			const result = await deleteAsset({
 				db,
 				sync,
 				repoClient,
 				repoPath,
 			});
-			sendJson(res, 200, result);
+			const undoToken = storeUndo({
+				kind: "asset",
+				path: repoPath,
+				buffer: beforeBuffer,
+				mime: beforeAsset?.mime || "application/octet-stream",
+				name: beforeAsset?.name || path.posix.basename(repoPath),
+			});
+			sendJson(res, 200, { ...result, undoToken });
 			return;
+		}
+
+		if (pathname === "/api/undo" && method === "POST") {
+			const body = await readBody(req, config.maxBodyBytes);
+			const entry = takeUndo(body.token);
+			if (!entry) {
+				throw new HttpError(410, "撤回已过期或无效，请重新操作");
+			}
+			if (entry.kind === "post") {
+				if (db.getPost(entry.row.path)) {
+					throw new HttpError(409, "同路径文章已存在，无法撤回");
+				}
+				const post = rowToPost(entry.row);
+				db.insertPost(post);
+				const restored = rowToPost(db.getPost(post.path));
+				db.enqueuePut(
+					`${POSTS_DIR}/${restored.path}`,
+					serializePostFile(restored),
+					`docs: 恢复文章《${restored.title}》`,
+				);
+				sendJson(res, 200, {
+					ok: true,
+					kind: "post",
+					post: restored,
+					sync: sync.queuedStatus(),
+				});
+				return;
+			}
+			if (entry.kind === "media") {
+				const row = entry.row;
+				const data = Buffer.from(row.data);
+				if (!db.getMedia(row.filename)) {
+					db.insertMedia({
+						filename: row.filename,
+						mime: row.mime,
+						size: row.size,
+						data,
+						synced: false,
+						createdAt: row.createdAt,
+					});
+				}
+				db.enqueuePut(
+					`public/uploads/${row.filename}`,
+					data,
+					`chore: 恢复媒体文件 ${row.filename}`,
+				);
+				const media =
+					listMedia(db).find((item) => item.filename === row.filename) || null;
+				sendJson(res, 200, {
+					ok: true,
+					kind: "media",
+					media,
+					sync: sync.queuedStatus(),
+				});
+				return;
+			}
+			if (entry.kind === "asset") {
+				if (!entry.buffer) {
+					throw new HttpError(410, "原始资源内容已不可用，无法撤回");
+				}
+				db.enqueuePut(
+					entry.path,
+					entry.buffer,
+					`chore: 恢复站点资源 ${entry.path}`,
+				);
+				invalidateAssetCache();
+				const assets = await listAssets(repoClient, { db });
+				const asset = assets.find((item) => item.path === entry.path) || null;
+				sendJson(res, 200, {
+					ok: true,
+					kind: "asset",
+					path: entry.path,
+					asset,
+					sync: sync.queuedStatus(),
+				});
+				return;
+			}
+			throw new HttpError(400, "未知的撤回类型");
 		}
 
 		if (pathname === "/api/media" && method === "GET") {
@@ -568,6 +712,16 @@ async function handleRequest(req, res) {
 
 		if (pathname === "/api/media" && method === "DELETE") {
 			const filename = url.searchParams.get("filename") || "";
+			const row = db.getMedia(filename);
+			const snapshot = row
+				? {
+						filename: row.filename,
+						mime: row.mime,
+						size: row.size,
+						data: Buffer.from(row.data),
+						createdAt: row.created_at,
+					}
+				: null;
 			let result;
 			try {
 				result = await deleteMedia({ db, sync, filename });
@@ -575,7 +729,10 @@ async function handleRequest(req, res) {
 				if (error.status) throw error;
 				throw new HttpError(400, error.message);
 			}
-			sendJson(res, 200, result);
+			const undoToken = snapshot
+				? storeUndo({ kind: "media", row: snapshot })
+				: undefined;
+			sendJson(res, 200, { ...result, undoToken });
 			return;
 		}
 

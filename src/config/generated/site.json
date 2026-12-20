@@ -17,16 +17,173 @@
 	},
 	"favicon": [
 		{
-			"src": ""
+			"src": "/favicon/favicon-light-180.png",
+			"theme": "light",
+			"sizes": "180x180"
+		},
+		{
+			"src": "/favicon/favicon-dark-180.png",
+			"theme": "dark",
+			"sizes": "180x180"
+		},
+		{
+			"src": "/favicon/favicon-light-32.png",
+			"theme": "light",
+			"sizes": "32x32"
+		},
+		{
+			"src": "/favicon/favicon-dark-32.png",
+			"theme": "dark",
+			"sizes": "32x32"
+		},
+		{
+			"src": "/favicon/favicon-light-192.png",
+			"theme": "light",
+			"sizes": "192x192"
+		},
+		{
+			"src": "/favicon/favicon-dark-192.png",
+			"theme": "dark",
+			"sizes": "192x192"
 		}
 	],
 	"navbar": {
 		"title": "JayhaShf 的博客",
 		"logo": {
 			"type": "image",
-			"value": "",
+			"value": "assets/images/logo/firefly-light.png",
 			"valueDark": "assets/images/logo/firefly-dark.png",
 			"alt": "🍀"
+		},
+		"widthFull": false,
+		"menuAlign": "center",
+		"followTheme": false,
+		"navbarMode": "dynamic"
+	},
+	"lang": "zh_CN",
+	"pageWidth": 100,
+	"card": {
+		"border": false,
+		"followTheme": false
+	},
+	"timezone": "Asia/Shanghai",
+	"pages": {
+		"friends": true,
+		"guestbook": true,
+		"dynamic": true,
+		"projects": true,
+		"gallery": true,
+		"booknav": true,
+		"bilibili": false,
+		"bangumi": false,
+		"vndb": false,
+		"mal": false,
+		"sponsor": true
+	},
+	"categoryBar": true,
+	"categoryStyle": "rectangle",
+	"tagStyle": "pill",
+	"foldArticle": true,
+	"postListLayout": {
+		"defaultMode": "list",
+		"mobileDefaultMode": "grid",
+		"coverPosition": "right",
+		"descriptionLines": 2,
+		"showStatsIcons": true,
+		"tagsPosition": "bottom",
+		"tagsBottomStyle": "chip",
+		"meta": {
+			"showPublished": true,
+			"showCategory": true,
+			"showTags": true,
+			"tagCount": 3,
+			"showWords": false,
+			"showReadingTime": false
+		},
+		"stats": {
+			"showPublished": true,
+			"showWords": true,
+			"showReadingTime": true
+		},
+		"grid": {
+			"masonry": false,
+			"columnWidth": 320,
+			"coverFullWidth": false
 		}
+	},
+	"pagination": {
+		"postsPerPage": 10
+	},
+	"post": {
+		"rehypeCallouts": {
+			"theme": "github",
+			"enablePythonMarkdownAdmonitions": false
+		},
+		"showLastModified": true,
+		"outdatedThreshold": 30,
+		"share": true,
+		"postNavigation": true,
+		"relatedPosts": true,
+		"randomPosts": true,
+		"generateOgImages": true,
+		"immersiveReading": {
+			"enable": true,
+			"defaultOn": false,
+			"tocEnabled": true,
+			"tocPosition": "left"
+		}
+	},
+	"bilibili": {
+		"uid": "38932988"
+	},
+	"bangumi": {
+		"userId": "1143164",
+		"mode": "dynamic",
+		"apiUrl": "https://api.bangumi.pro",
+		"subjectBaseUrl": "https://api.bangumi.pro/subject/",
+		"categoryOrder": [
+			"anime",
+			"book",
+			"music",
+			"game"
+		],
+		"categories": {
+			"anime": true,
+			"book": true,
+			"music": true,
+			"game": true,
+			"real": true
+		},
+		"nsfw": "hide"
+	},
+	"vndb": {
+		"userId": "u358128",
+		"mode": "static",
+		"downloadCovers": false,
+		"apiUrl": "https://api.vndb.org/kana",
+		"vnBaseUrl": "https://vndb.org/",
+		"apiToken": "",
+		"nsfw": "hide"
+	},
+	"mal": {
+		"username": "cuteleaf",
+		"clientId": "0ef34371450f9c6c809deaadec6aa8f3",
+		"apiUrl": "https://api.myanimelist.net/v2",
+		"animeBaseUrl": "https://myanimelist.net/anime/",
+		"mangaBaseUrl": "https://myanimelist.net/manga/",
+		"nsfw": "hide"
+	},
+	"imageOptimization": {
+		"formats": "webp",
+		"quality": 85,
+		"noReferrerDomains": [
+			"*.hdslb.com",
+			"*.bilibili.com",
+			"*.myanimelist.net",
+			"*.vndb.org"
+		]
+	},
+	"feed": {
+		"contentMode": "full"
 	}
 }

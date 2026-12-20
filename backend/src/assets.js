@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { EXT_MIME } from "./media.js";
+import { isAssetFilePath } from "./repo.js";
 import { JSON_SETTING_FILES } from "./settings.js";
 
 const ASSET_CACHE_TTL_MS = 15_000;
@@ -34,6 +35,26 @@ function assetCategory(repoPath) {
 	return "public";
 }
 
+function assetGroup(repoPath) {
+	const groups = [
+		[/^src\/assets\/images\/(DesktopWallpaper|MobileWallpaper)\//, "wallpaper"],
+		[/^src\/assets\/images\/avatar\./, "branding"],
+		[/^src\/assets\/images\/logo\//, "branding"],
+		[/^src\/content\/posts\//, "article"],
+		[/^src\/content\/projects\//, "article"],
+		[/^public\/favicon\//, "favicon"],
+		[/^public\/gallery\//, "gallery"],
+		[/^public\/assets\/music\//, "music"],
+		[/^public\/assets\/images\/sponsor\//, "sponsor"],
+		[/^public\/assets\/images\/effects\//, "effects"],
+		[/^public\/images\//, "article"],
+	];
+	for (const [pattern, group] of groups) {
+		if (pattern.test(repoPath)) return group;
+	}
+	return "other";
+}
+
 function assetKind(mime) {
 	if (mime.startsWith("image/")) return "image";
 	if (mime.startsWith("audio/")) return "audio";
@@ -41,12 +62,25 @@ function assetKind(mime) {
 	return "file";
 }
 
+function assetTheme(repoPath) {
+	const tokens = repoPath.toLowerCase().split(/[/_.-]+/);
+	const hasDark = tokens.includes("dark");
+	const hasLight = tokens.includes("light");
+	if (hasDark && !hasLight) return "dark";
+	if (hasLight && !hasDark) return "light";
+	return null;
+}
+
+function assetPreviewUrl(repoPath, revision) {
+	const query = new URLSearchParams({ path: repoPath });
+	if (revision) query.set("v", revision);
+	return `/api/asset?${query.toString()}`;
+}
+
 function toAssetMetadata(entry) {
 	const ext = path.posix.extname(entry.path).toLowerCase();
 	const mime = EXT_MIME[ext] || "application/octet-stream";
 	const revision = entry.revision || entry.sha || "";
-	const previewQuery = new URLSearchParams({ path: entry.path });
-	if (revision) previewQuery.set("v", revision);
 	return {
 		path: entry.path,
 		name: path.posix.basename(entry.path),
@@ -56,9 +90,52 @@ function toAssetMetadata(entry) {
 		mime,
 		kind: assetKind(mime),
 		category: assetCategory(entry.path),
+		group: assetGroup(entry.path),
+		theme: assetTheme(entry.path),
 		ref: assetReference(entry.path),
-		previewUrl: `/api/asset?${previewQuery.toString()}`,
+		pending: Boolean(entry.pending),
+		previewUrl: assetPreviewUrl(entry.path, revision),
 	};
+}
+
+function applyPendingOverlay(remoteAssets, db) {
+	if (!db) return remoteAssets.map((asset) => ({ ...asset, pending: false }));
+	const rows = db.outboxRows().filter((row) => isAssetFilePath(row.path));
+	const ops = new Map(rows.map((row) => [row.path, row]));
+	const result = [];
+	const seen = new Set();
+	for (const asset of remoteAssets) {
+		const op = ops.get(asset.path);
+		if (!op) {
+			result.push({ ...asset, pending: false });
+			continue;
+		}
+		seen.add(asset.path);
+		if (op.action === "delete") continue;
+		const content = op.content ? Buffer.from(op.content) : Buffer.alloc(0);
+		const revision = `pending-${op.id}`;
+		result.push({
+			...asset,
+			size: content.length,
+			revision,
+			pending: true,
+			previewUrl: assetPreviewUrl(asset.path, revision),
+		});
+	}
+	for (const [repoPath, op] of ops) {
+		if (op.action !== "put" || seen.has(repoPath)) continue;
+		const content = op.content ? Buffer.from(op.content) : Buffer.alloc(0);
+		result.push(
+			toAssetMetadata({
+				path: repoPath,
+				sha: null,
+				size: content.length,
+				revision: `pending-${op.id}`,
+				pending: true,
+			}),
+		);
+	}
+	return result.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export function resolveAssetRef(ref, assets) {
@@ -93,27 +170,42 @@ export function resolveAssetRef(ref, assets) {
 	return byPath.has(publicCandidate) ? publicCandidate : null;
 }
 
-export async function listAssets(repoClient, { force = false } = {}) {
+export async function listAssets(
+	repoClient,
+	{ force = false, db = null } = {},
+) {
+	let remoteAssets = assetCache;
 	if (
-		!force &&
-		assetCache &&
-		assetCacheRepo === repoClient &&
-		Date.now() - assetCacheAt < ASSET_CACHE_TTL_MS
+		force ||
+		!remoteAssets ||
+		assetCacheRepo !== repoClient ||
+		Date.now() - assetCacheAt >= ASSET_CACHE_TTL_MS
 	) {
-		return assetCache;
+		const entries = await repoClient.listBlobEntries();
+		remoteAssets = entries
+			.filter((entry) => entry && typeof entry.path === "string")
+			.map(toAssetMetadata)
+			.sort((a, b) => a.path.localeCompare(b.path));
+		assetCache = remoteAssets;
+		assetCacheAt = Date.now();
+		assetCacheRepo = repoClient;
 	}
-	const entries = await repoClient.listBlobEntries();
-	const assets = entries
-		.filter((entry) => entry && typeof entry.path === "string")
-		.map(toAssetMetadata)
-		.sort((a, b) => a.path.localeCompare(b.path));
-	assetCache = assets;
-	assetCacheAt = Date.now();
-	assetCacheRepo = repoClient;
-	return assets;
+	return applyPendingOverlay(remoteAssets, db);
 }
 
-export async function readAssetBytes({ repoClient, dataDir, asset }) {
+export async function readAssetBytes({
+	repoClient,
+	dataDir,
+	asset,
+	db = null,
+}) {
+	if (db) {
+		const pending = db.getOutboxByPath(asset.path);
+		if (pending?.action === "put" && pending.content) {
+			return Buffer.from(pending.content);
+		}
+		if (pending?.action === "delete") return null;
+	}
 	if (repoClient.mode === "local") {
 		return repoClient.getFileBuffer(asset.path);
 	}
@@ -196,6 +288,7 @@ export function findAssetReferences(db, repoPath) {
 }
 
 export async function replaceAsset({
+	db,
 	repoClient,
 	sync,
 	config,
@@ -203,7 +296,7 @@ export async function replaceAsset({
 	filename,
 	data,
 }) {
-	const assets = await listAssets(repoClient, { force: true });
+	const assets = await listAssets(repoClient, { force: true, db });
 	const existing = assets.find((asset) => asset.path === repoPath);
 	if (!existing) throw setErrorStatus("资源不存在", 404);
 	const targetExt = path.posix.extname(repoPath).toLowerCase();
@@ -228,32 +321,20 @@ export async function replaceAsset({
 			400,
 		);
 	}
-	const syncResult = await sync.publishPut(
-		repoPath,
-		buffer,
-		`chore: 替换站点资源 ${repoPath}`,
-	);
-	invalidateAssetCache();
-	let asset = null;
-	try {
-		const fresh = await listAssets(repoClient, { force: true });
-		asset = fresh.find((item) => item.path === repoPath) || null;
-	} catch {
-		asset = null;
-	}
-	if (!asset) {
-		asset = {
-			...existing,
-			size: buffer.length,
-			mime,
-			kind: assetKind(mime),
-		};
-	}
-	return { ok: true, path: repoPath, asset, sync: syncResult };
+	db.enqueuePut(repoPath, buffer, `chore: 替换站点资源 ${repoPath}`);
+	const fresh = await listAssets(repoClient, { db });
+	const asset = fresh.find((item) => item.path === repoPath) || {
+		...existing,
+		size: buffer.length,
+		mime,
+		kind: assetKind(mime),
+		pending: true,
+	};
+	return { ok: true, path: repoPath, asset, sync: sync.queuedStatus() };
 }
 
 export async function deleteAsset({ db, sync, repoClient, repoPath }) {
-	const assets = await listAssets(repoClient, { force: true });
+	const assets = await listAssets(repoClient, { force: true, db });
 	const existing = assets.find((asset) => asset.path === repoPath);
 	if (!existing) throw setErrorStatus("资源不存在", 404);
 	const references = findAssetReferences(db, repoPath);
@@ -263,10 +344,6 @@ export async function deleteAsset({ db, sync, repoClient, repoPath }) {
 			409,
 		);
 	}
-	const syncResult = await sync.publishDelete(
-		repoPath,
-		`chore: 删除站点资源 ${repoPath}`,
-	);
-	invalidateAssetCache();
-	return { ok: true, path: repoPath, sync: syncResult };
+	db.enqueueDelete(repoPath, `chore: 删除站点资源 ${repoPath}`);
+	return { ok: true, path: repoPath, sync: sync.queuedStatus() };
 }

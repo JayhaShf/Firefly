@@ -1,18 +1,18 @@
 const appEl = document.getElementById("app");
 
 const TABS = [
-	{ id: "posts", label: "文章" },
-	{ id: "site", label: "站点设置" },
-	{ id: "profile", label: "个人资料" },
-	{ id: "wallpaper", label: "壁纸与横幅" },
-	{ id: "announcement", label: "公告" },
-	{ id: "friends", label: "友链" },
-	{ id: "sponsor", label: "打赏" },
-	{ id: "comment", label: "评论" },
-	{ id: "music", label: "音乐" },
-	{ id: "license", label: "许可证" },
-	{ id: "footer", label: "页脚 HTML" },
-	{ id: "media", label: "媒体库" },
+	{ id: "posts", label: "文章", group: "内容管理" },
+	{ id: "media", label: "媒体库", group: "内容管理" },
+	{ id: "site", label: "站点设置", group: "站点配置" },
+	{ id: "profile", label: "个人资料", group: "站点配置" },
+	{ id: "wallpaper", label: "壁纸与横幅", group: "站点配置" },
+	{ id: "announcement", label: "公告", group: "站点配置" },
+	{ id: "footer", label: "页脚 HTML", group: "站点配置" },
+	{ id: "friends", label: "友链", group: "互动与内容" },
+	{ id: "sponsor", label: "打赏", group: "互动与内容" },
+	{ id: "comment", label: "评论", group: "互动与内容" },
+	{ id: "music", label: "音乐", group: "互动与内容" },
+	{ id: "license", label: "许可证", group: "扩展配置" },
 ];
 
 const FIELD_LABELS = {
@@ -29,7 +29,7 @@ const FIELD_LABELS = {
 	navbar: "导航栏",
 	logo: "Logo",
 	value: "值 / 路径",
-	valueDark: "暗色模式值",
+	valueDark: "深色模式值 / 路径",
 	alt: "替代文本",
 	type: "类型",
 	avatar: "头像",
@@ -141,11 +141,152 @@ const FIELD_LABELS = {
 	artist: "歌手",
 	cover: "封面图",
 	lrc: "歌词",
+	pageWidth: "页面整体宽度 (rem)",
+	card: "卡片样式",
+	border: "启用卡片边框与阴影",
+	followTheme: "跟随主题色",
+	timezone: "站点时区",
+	pages: "页面开关",
+	booknav: "书签导航页面",
+	guestbook: "留言板页面",
+	dynamic: "动态页面",
+	projects: "项目展示页面",
+	gallery: "相册页面",
+	bilibili: "哔哩哔哩追番页面",
+	bangumi: "番组计划页面",
+	vndb: "VNDB 页面",
+	mal: "MyAnimeList 页面",
+	sponsor: "打赏页面",
+	categoryBar: "分类导航栏",
+	categoryStyle: "分类按钮样式",
+	tagStyle: "标签样式",
+	foldArticle: "归档折叠非最新年份",
+	postListLayout: "文章列表布局",
+	mobileDefaultMode: "移动端默认布局",
+	coverPosition: "列表封面位置",
+	descriptionLines: "简介显示行数 (0 不截断)",
+	showStatsIcons: "统计显示图标",
+	tagsPosition: "标签显示位置",
+	tagsBottomStyle: "底部标签样式",
+	meta: "元数据项",
+	stats: "统计项",
+	showPublished: "显示发布日期",
+	showCategory: "显示分类",
+	showTags: "显示标签",
+	tagCount: "标签数量 (0 不限制)",
+	showWords: "显示字数",
+	showReadingTime: "显示阅读时间",
+	grid: "网格布局",
+	masonry: "瀑布流布局",
+	columnWidth: "网格最小列宽 (px)",
+	coverFullWidth: "封面贴边",
+	pagination: "分页配置",
+	postsPerPage: "每页文章数",
+	post: "文章页设置",
+	rehypeCallouts: "提示框样式",
+	theme: "主题",
+	enablePythonMarkdownAdmonitions: "兼容 Python-Markdown admonition",
+	showLastModified: "显示上次编辑时间",
+	outdatedThreshold: "文章过期阈值 (天)",
+	share: "显示分享按钮",
+	postNavigation: "显示上一篇/下一篇导航",
+	relatedPosts: "显示相关文章推荐",
+	randomPosts: "显示随机文章推荐",
+	generateOgImages: "生成 OpenGraph 图片",
+	immersiveReading: "沉浸阅读",
+	defaultOn: "进入文章页默认开启",
+	tocEnabled: "显示目录栏",
+	tocPosition: "目录栏位置",
+	uid: "用户 UID",
+	userId: "用户 ID",
+	apiUrl: "API 地址",
+	subjectBaseUrl: "条目详情基础 URL",
+	categoryOrder: "分类排序",
+	categories: "分类显示开关",
+	anime: "动画",
+	book: "书籍",
+	music: "音乐",
+	game: "游戏",
+	real: "三次元",
+	nsfw: "NSFW 处理",
+	downloadCovers: "下载封面到本地",
+	vnBaseUrl: "条目详情基础 URL",
+	apiToken: "访问令牌",
+	username: "用户名",
+	clientId: "Client ID",
+	animeBaseUrl: "动画详情基础 URL",
+	mangaBaseUrl: "漫画详情基础 URL",
+	imageOptimization: "图片优化",
+	formats: "输出格式",
+	quality: "压缩质量 (1-100)",
+	noReferrerDomains: "不发送 Referrer 的域名",
+	feed: "RSS / Atom 订阅",
+	contentMode: "订阅内容模式",
+};
+
+const PATH_LABELS = {
+	"site.navbar.title": "导航栏标题",
+	"site.navbar.logo.type": "Logo 类型",
+	"site.navbar.logo.value": "亮色模式 Logo（value）",
+	"site.navbar.logo.valueDark": "深色模式 Logo（valueDark）",
+	"site.navbar.logo.alt": "Logo 替代文本",
+	"site.themeColor.hue": "主题色相 (0-360)",
+	"site.post.rehypeCallouts.theme": "提示框主题",
+	"site.bangumi.subjectBaseUrl": "番组条目详情基础 URL",
+	"site.vndb.vnBaseUrl": "VNDB 条目详情基础 URL",
+	"site.mal.animeBaseUrl": "动画详情基础 URL",
+	"site.mal.mangaBaseUrl": "漫画详情基础 URL",
+	"site.favicon.*.src": "图标路径",
+	"site.favicon.*.theme": "适用主题模式",
+	"site.favicon.*.sizes": "图标尺寸（如 32x32）",
+};
+
+const FIELD_HINTS = {
+	"site.lang": "部署环境变量 PUBLIC_SITE_LANG 可覆盖此项",
+	"site.navbar.logo.value":
+		"亮色模式使用的 Logo；深色模式可在 valueDark 单独设置，两者可使用不同文件",
+	"site.navbar.logo.valueDark":
+		"深色模式使用的 Logo；留空则与亮色模式共用 value",
+	"site.favicon":
+		"可分别配置 light / dark 主题图标；浏览器会按系统当前亮色/深色模式加载对应文件",
+	"site.site_url": "只填协议、域名和端口，不要带路径",
+	"site.post.generateOgImages":
+		"开启后构建耗时明显增加；本地调试时可关闭，发布前再开启",
+	"site.imageOptimization.formats":
+		"仅对 src 目录内的图片生效；webp 构建更快，avif 体积更小",
+	"site.bangumi.nsfw": "off 不过滤 / blur 模糊封面 / hide 隐藏条目",
+	"site.vndb.apiToken": "仅 static 模式使用；不要把真实令牌提交到公开仓库",
+	"site.feed.contentMode": "full 包含正文全文；summary 仅包含摘要",
 };
 
 const CHOICES = {
 	"site.themeColor.defaultMode": ["light", "dark", "system"],
 	"site.navbar.logo.type": ["icon", "image", "url"],
+	"site.navbar.menuAlign": ["left", "center"],
+	"site.navbar.navbarMode": ["static", "fixed", "dynamic"],
+	"site.lang": ["zh_CN", "zh_TW", "en", "ja", "ru", "ko", "es"],
+	"site.categoryStyle": ["pill", "rectangle"],
+	"site.tagStyle": ["pill", "pill-gray", "rectangle"],
+	"site.postListLayout.defaultMode": ["list", "grid"],
+	"site.postListLayout.mobileDefaultMode": ["list", "grid"],
+	"site.postListLayout.coverPosition": ["left", "right"],
+	"site.postListLayout.tagsPosition": ["meta", "bottom"],
+	"site.postListLayout.tagsBottomStyle": ["chip", "text"],
+	"site.post.rehypeCallouts.theme": [
+		"github",
+		"obsidian",
+		"vitepress",
+		"docusaurus",
+	],
+	"site.post.immersiveReading.tocPosition": ["left", "right"],
+	"site.imageOptimization.formats": ["avif", "webp", "both"],
+	"site.feed.contentMode": ["full", "summary"],
+	"site.bangumi.mode": ["static", "dynamic"],
+	"site.bangumi.nsfw": ["off", "blur", "hide"],
+	"site.vndb.mode": ["static", "dynamic"],
+	"site.vndb.nsfw": ["off", "blur", "hide"],
+	"site.mal.nsfw": ["off", "blur", "hide"],
+	"site.favicon.*.theme": ["", "light", "dark"],
 	"wallpaper.mode": ["banner", "fullscreen", "overlay", "none"],
 	"wallpaper.common.playerMode": ["order", "random"],
 	"wallpaper.common.carousel.transitionEffect": [
@@ -159,6 +300,7 @@ const CHOICES = {
 	"wallpaper.fullscreen.layout": ["classic", "hero"],
 	"wallpaper.fullscreen.navbar.transparentMode": ["semi", "semifull", "none"],
 	"comment.type": ["none", "twikoo", "waline", "artalk", "giscus", "disqus"],
+	"announcement.type": ["info", "warning", "success", "error"],
 	"comment.waline.login": ["enable", "force", "disable"],
 	"music.mode": ["local", "meting"],
 	"music.playMode": ["list", "one", "random"],
@@ -211,7 +353,97 @@ const CHOICE_LABELS = {
 	album: "专辑",
 	search: "搜索",
 	artist: "艺术家",
+	"": "不指定",
+	zh_CN: "简体中文",
+	zh_TW: "繁體中文",
+	en: "English",
+	ja: "日本語",
+	ru: "Русский",
+	ko: "한국어",
+	es: "Español",
+	left: "左侧 / 左对齐",
+	right: "右侧 / 右对齐",
+	center: "居中",
+	pill: "胶囊",
+	"pill-gray": "中性灰胶囊",
+	rectangle: "矩形",
+	chip: "按钮样式",
+	text: "纯文字",
+	bottom: "卡片底部",
+	github: "GitHub",
+	obsidian: "Obsidian",
+	vitepress: "VitePress",
+	docusaurus: "Docusaurus",
+	avif: "仅 AVIF",
+	webp: "仅 WebP",
+	both: "AVIF + WebP",
+	full: "正文全文",
+	summary: "仅摘要",
+	off: "不过滤",
+	blur: "模糊封面",
+	hide: "隐藏条目",
+	static: "静态",
+	info: "信息",
+	warning: "警告",
+	success: "成功",
+	error: "错误",
 };
+
+const CHOICE_LABELS_BY_PATH = {
+	"site.postListLayout.defaultMode": {
+		list: "列表布局",
+		grid: "网格布局",
+	},
+	"site.postListLayout.mobileDefaultMode": {
+		list: "列表布局",
+		grid: "网格布局",
+	},
+	"site.navbar.navbarMode": {
+		static: "随页面滚动消失",
+		fixed: "固定在顶部常显",
+		dynamic: "下滑隐藏 / 上滑显示",
+	},
+	"site.postListLayout.tagsPosition": {
+		meta: "标题下方元数据",
+		bottom: "卡片底部",
+	},
+	"site.bangumi.mode": {
+		static: "构建时获取",
+		dynamic: "浏览器实时获取",
+	},
+	"site.vndb.mode": {
+		static: "构建时获取",
+		dynamic: "浏览器实时获取",
+	},
+	"site.categoryStyle": {
+		pill: "胶囊",
+		rectangle: "矩形（圆角更小）",
+	},
+	"site.tagStyle": {
+		pill: "主题色胶囊",
+		"pill-gray": "中性灰胶囊",
+		rectangle: "主题色矩形",
+	},
+	"music.mode": {
+		local: "本地音乐列表",
+		meting: "Meting API",
+	},
+};
+
+function choicesForPath(pathKey) {
+	if (CHOICES[pathKey]) return CHOICES[pathKey];
+	const wildcard = pathKey.replace(/\.\d+\./g, ".*.").replace(/\.\d+$/, ".*");
+	return CHOICES[wildcard] || null;
+}
+
+function choiceLabelFor(pathKey, option) {
+	const wildcardPath = pathKey
+		.replace(/\.\d+\./g, ".*.")
+		.replace(/\.\d+$/, ".*");
+	const labelsPath =
+		CHOICE_LABELS_BY_PATH[pathKey] || CHOICE_LABELS_BY_PATH[wildcardPath];
+	return labelsPath?.[option] ?? CHOICE_LABELS[option] ?? option;
+}
 
 const UPLOAD_KEYS = new Set([
 	"avatar",
@@ -241,10 +473,14 @@ const state = {
 	posts: [],
 	media: [],
 	mediaSubTab: "assets",
+	assetGroup: "all",
+	assetTheme: "all",
+	uploadKind: "all",
 	assets: null,
 	assetsLoading: false,
 	assetEpoch: Date.now(),
 	sync: null,
+	syncModal: null,
 	tab: "posts",
 	dirty: false,
 	settingsDraft: {},
@@ -330,13 +566,29 @@ async function api(path, options = {}) {
 	return data;
 }
 
-function toast(message, kind = "ok", duration = 4200) {
+function toast(message, kind = "ok", duration = 4200, action = null) {
 	let host = document.querySelector(".toasts");
 	if (!host) {
 		host = el("div", { class: "toasts" });
 		document.body.append(host);
 	}
-	const node = el("div", { class: `toast ${kind}`, text: message });
+	const node = el("div", { class: `toast ${kind}` });
+	node.append(el("span", { text: message }));
+	if (action?.label && typeof action.onClick === "function") {
+		node.append(
+			el("button", {
+				type: "button",
+				class: "toast-action",
+				text: action.label,
+				on: {
+					click: () => {
+						node.remove();
+						action.onClick();
+					},
+				},
+			}),
+		);
+	}
 	host.append(node);
 	setTimeout(() => node.remove(), duration);
 }
@@ -353,7 +605,9 @@ function updateSyncUI() {
 		syncText.textContent = state.sync.lastError
 			? `${pending} 项同步失败`
 			: `${pending} 项待同步`;
-		badge.title = state.sync.lastError || "点击“立即同步”重试";
+		badge.title = state.sync.lastError
+			? `${state.sync.lastError}（点击查看同步列表）`
+			: "点击查看待同步列表";
 	} else if (lastSync) {
 		badge.classList.add("ok");
 		syncText.textContent = lastSync.sha
@@ -365,7 +619,7 @@ function updateSyncUI() {
 	} else {
 		syncText.textContent =
 			state.sync.mode === "local" ? "本地模式" : "尚未同步";
-		badge.title = "";
+		badge.title = "点击查看待同步列表";
 	}
 }
 
@@ -384,9 +638,12 @@ function applySyncResult(result, options = {}) {
 			"warn",
 			6500,
 		);
-	} else if (result.synced && !options.silentSuccess) {
-		if (state.sync?.mode === "local") toast("已保存并写入本地仓库", "ok", 2400);
-		else toast("已提交到 GitHub，稍后自动重新部署", "ok", 3200);
+	} else if (result.queued && !options.silentSuccess) {
+		toast(
+			`已加入同步列表（共 ${result.pending ?? state.sync?.pending ?? 0} 项），点击「立即同步」后才会推送`,
+			"warn",
+			4200,
+		);
 	}
 }
 
@@ -453,6 +710,22 @@ function renderLogin(me) {
 	);
 }
 
+function applyAdminTheme() {
+	const themeColor = state.settings?.site?.themeColor || {};
+	const hue = Number(themeColor.hue);
+	const root = document.documentElement;
+	root.style.setProperty(
+		"--theme-hue",
+		String(Number.isFinite(hue) ? hue : 165),
+	);
+	const mode = themeColor.defaultMode || "system";
+	const prefersDark =
+		typeof window.matchMedia === "function" &&
+		window.matchMedia("(prefers-color-scheme: dark)").matches;
+	root.dataset.theme =
+		mode === "dark" || (mode === "system" && prefersDark) ? "dark" : "light";
+}
+
 async function loadBootstrap() {
 	const data = await api("/api/bootstrap");
 	state.csrf = data.csrfToken;
@@ -461,13 +734,19 @@ async function loadBootstrap() {
 	state.posts = data.posts;
 	state.media = data.media;
 	state.sync = data.sync;
+	applyAdminTheme();
 }
 
 function renderAppShell() {
 	const navButtons = new Map();
 	const navCounts = new Map();
 	const nav = el("nav", { class: "nav" });
+	let currentGroup = null;
 	for (const tab of TABS) {
+		if (tab.group !== currentGroup) {
+			currentGroup = tab.group;
+			nav.append(el("div", { class: "nav-group-title", text: currentGroup }));
+		}
 		let countNode = null;
 		if (tab.id === "posts" || tab.id === "media") {
 			countNode = el("span", { class: "count", text: "0" });
@@ -487,8 +766,12 @@ function renderAppShell() {
 		nav.append(btn);
 	}
 	const syncBadge = el(
-		"span",
-		{ class: "sync-pill" },
+		"button",
+		{
+			type: "button",
+			class: "sync-pill",
+			on: { click: openSyncModal },
+		},
 		el("span", { class: "dot" }),
 		el("span", { class: "sync-text", text: "加载中" }),
 	);
@@ -530,7 +813,7 @@ function renderAppShell() {
 		nav,
 		el("div", {
 			class: "sidebar-foot",
-			text: "每次保存会提交到 GitHub，由部署平台自动重新构建。",
+			text: "保存后先加入同步列表，点击右上角「立即同步」后才会提交到 GitHub 并重新构建。",
 		}),
 	);
 	appEl.replaceChildren(
@@ -581,8 +864,145 @@ async function logout() {
 	}
 }
 
+function closeSyncModal() {
+	if (state.syncModal) {
+		state.syncModal.remove();
+		state.syncModal = null;
+	}
+}
+
+async function openSyncModal() {
+	closeSyncModal();
+	const dialog = el("div", {
+		class: "crop-dialog sync-dialog",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": "同步列表",
+	});
+	const modal = el("div", { class: "crop-modal sync-modal" }, dialog);
+	modal.addEventListener("click", (event) => {
+		if (event.target === modal) closeSyncModal();
+	});
+	const closeBtn = el("button", {
+		type: "button",
+		class: "btn",
+		text: "关闭",
+		on: { click: closeSyncModal },
+	});
+	const syncBtn = el("button", {
+		type: "button",
+		class: "btn primary",
+		text: "立即同步",
+		disabled: true,
+		on: {
+			click: () => {
+				closeSyncModal();
+				syncNow();
+			},
+		},
+	});
+	const body = el(
+		"div",
+		{ class: "sync-list" },
+		el("div", { class: "loading-inline", text: "正在读取同步列表…" }),
+	);
+	dialog.append(
+		el(
+			"div",
+			{ class: "crop-head" },
+			el("h3", { text: "同步列表" }),
+			el("span", {
+				class: "muted small",
+				text: "保存后的修改会先进入这里，手动同步后才会提交",
+			}),
+		),
+		body,
+		el(
+			"div",
+			{ class: "crop-footer" },
+			el("span", {
+				class: "muted small",
+				text: "只有点击「立即同步」才会提交到 GitHub；撤回删除的记录也会进入同步列表。",
+			}),
+			el("div", { class: "actions" }, closeBtn, syncBtn),
+		),
+	);
+	document.body.append(modal);
+	state.syncModal = modal;
+	try {
+		const data = await api("/api/sync/pending");
+		if (state.sync) {
+			if (typeof data.pending === "number") state.sync.pending = data.pending;
+			if (data.lastSync) state.sync.lastSync = data.lastSync;
+			updateSyncUI();
+		}
+		body.replaceChildren();
+		if (!data.items?.length) {
+			body.append(el("div", { class: "empty-state", text: "同步列表为空。" }));
+			return;
+		}
+		syncBtn.disabled = false;
+		syncBtn.textContent = `立即同步（${data.items.length}）`;
+		for (const item of data.items) {
+			const isDelete = item.action === "delete";
+			body.append(
+				el(
+					"div",
+					{ class: "sync-item" },
+					el(
+						"div",
+						{ class: "sync-item-main" },
+						el("div", {
+							class: "sync-item-title",
+							text: item.message || item.path,
+						}),
+						el("div", { class: "sync-item-path", text: item.path }),
+					),
+					el(
+						"div",
+						{ class: "post-meta" },
+						el("span", {
+							class: `badge ${isDelete ? "red" : ""}`.trim(),
+							text: isDelete ? "删除" : "新增 / 修改",
+						}),
+						item.size !== null && item.size !== undefined
+							? el("span", { text: formatBytes(item.size) })
+							: null,
+						item.createdAt
+							? el("span", {
+									text: new Date(item.createdAt).toLocaleString(),
+								})
+							: null,
+					),
+				),
+			);
+		}
+	} catch (error) {
+		body.replaceChildren(
+			el("div", {
+				class: "empty-state",
+				text: `读取同步列表失败：${error.message}`,
+			}),
+		);
+	}
+}
+
+async function refreshAfterSync() {
+	state.assetEpoch = Date.now();
+	try {
+		const mediaResult = await api("/api/media");
+		state.media = mediaResult.media || [];
+	} catch {
+		// keep existing media list
+	}
+	state.assets = null;
+	updateNavCounts();
+	if (state.tab === "media" && !state.dirty) renderContent();
+}
+
 async function syncNow() {
 	if (!state.ui) return;
+	closeSyncModal();
 	state.ui.syncBtn.disabled = true;
 	try {
 		const response = await fetch("/api/sync", {
@@ -605,13 +1025,56 @@ async function syncNow() {
 				delete state.sync.lastError;
 			}
 			updateSyncUI();
-			toast(data.synced ? "同步成功" : "没有待同步内容", "ok", 2400);
+			await refreshAfterSync();
+			toast(
+				data.synced
+					? state.sync?.mode === "local"
+						? "同步成功，已写入本地仓库"
+						: "同步成功，已提交到 GitHub"
+					: "同步列表为空，没有需要同步的内容",
+				"ok",
+				2800,
+			);
 		}
 	} catch (error) {
 		toast(`同步请求失败：${error.message}`, "error", 6000);
 	} finally {
-		state.ui.syncBtn.disabled = false;
+		if (state.ui) state.ui.syncBtn.disabled = false;
 		updateSyncUI();
+	}
+}
+
+async function performUndo(token) {
+	if (!token) return;
+	try {
+		const result = await api("/api/undo", {
+			method: "POST",
+			body: { token },
+		});
+		applySyncResult(result.sync, { silentSuccess: true });
+		if (result.kind === "post") {
+			state.posts = (await api("/api/posts")).posts;
+			updateNavCounts();
+			if (state.tab === "posts" && !state.postMode) renderContent();
+			toast("已撤回删除，文章已恢复并加入同步列表", "ok", 3200);
+		} else if (result.kind === "media") {
+			const data = await api("/api/media");
+			state.media = data.media || [];
+			updateNavCounts();
+			if (state.tab === "media") renderContent();
+			toast("已撤回删除，文件已恢复并加入同步列表", "ok", 3200);
+		} else if (result.kind === "asset") {
+			const data = await api("/api/assets");
+			state.assets = data.assets || [];
+			state.assetEpoch = Date.now();
+			updateNavCounts();
+			if (state.tab === "media" && state.mediaSubTab === "assets") {
+				renderContent();
+			}
+			toast("已撤回删除，资源已恢复并加入同步列表", "ok", 3200);
+		}
+	} catch (error) {
+		toast(error.message, "error", 6000);
 	}
 }
 
@@ -646,9 +1109,121 @@ function renderContent() {
 	updateNavCounts();
 }
 
-function labelFor(key) {
+function pathKeyOf(path) {
+	return path.map((item) => String(item)).join(".");
+}
+
+function labelFor(key, path = null) {
+	if (Array.isArray(path)) {
+		const pathKey = pathKeyOf(path);
+		const wildcardPath = pathKey
+			.replace(/\.\d+\./g, ".*.")
+			.replace(/\.\d+$/, ".*");
+		if (PATH_LABELS[pathKey]) return PATH_LABELS[pathKey];
+		if (PATH_LABELS[wildcardPath]) return PATH_LABELS[wildcardPath];
+	}
 	return FIELD_LABELS[key] || key;
 }
+
+function fieldHintFor(path) {
+	return FIELD_HINTS[pathKeyOf(path)] || null;
+}
+
+const SETTING_SECTIONS = {
+	site: [
+		{
+			title: "基础信息",
+			keys: [
+				"title",
+				"subtitle",
+				"description",
+				"keywords",
+				"site_url",
+				"siteStartDate",
+				"timezone",
+				"lang",
+			],
+		},
+		{
+			title: "主题与基础布局",
+			keys: [
+				"themeColor",
+				"pageWidth",
+				"card",
+				"categoryBar",
+				"categoryStyle",
+				"tagStyle",
+				"foldArticle",
+			],
+		},
+		{ title: "导航栏与站点图标", keys: ["navbar", "favicon"] },
+		{ title: "页面开关", keys: ["pages"] },
+		{ title: "文章列表与分页", keys: ["postListLayout", "pagination"] },
+		{ title: "文章页面", keys: ["post"] },
+		{ title: "图片优化与订阅", keys: ["imageOptimization", "feed"] },
+		{ title: "第三方页面集成", keys: ["bilibili", "bangumi", "vndb", "mal"] },
+	],
+	wallpaper: [
+		{ title: "壁纸源与模式", keys: ["mode", "playerEnable", "src"] },
+		{ title: "通用设置", keys: ["common"] },
+		{ title: "横幅模式", keys: ["banner"] },
+		{ title: "全屏透明覆盖模式", keys: ["overlay"] },
+		{ title: "全屏壁纸模式", keys: ["fullscreen"] },
+	],
+	announcement: [
+		{
+			title: "公告内容",
+			keys: ["title", "content", "icon", "type", "closable"],
+		},
+		{ title: "跳转链接", keys: ["link"] },
+	],
+	profile: [
+		{ title: "基本资料", keys: ["avatar", "name", "bio"] },
+		{ title: "社交链接", keys: ["links"] },
+	],
+	friends: [
+		{ title: "页面设置", keys: ["page"] },
+		{ title: "友链列表", keys: ["friends"] },
+	],
+	sponsor: [
+		{
+			title: "展示设置",
+			keys: [
+				"title",
+				"description",
+				"usage",
+				"showSponsorsList",
+				"showComment",
+				"showButtonInPost",
+			],
+		},
+		{ title: "打赏方式", keys: ["methods"] },
+		{ title: "打赏者列表", keys: ["sponsors"] },
+	],
+	comment: [
+		{ title: "评论系统", keys: ["type"] },
+		{
+			title: "平台配置",
+			keys: ["twikoo", "waline", "artalk", "giscus", "disqus"],
+		},
+	],
+	music: [
+		{
+			title: "播放器设置",
+			keys: [
+				"showInNavbar",
+				"showInSidebar",
+				"mode",
+				"volume",
+				"playMode",
+				"showLyrics",
+				"showFloatingLyrics",
+			],
+		},
+		{ title: "Meting API", keys: ["meting"] },
+		{ title: "本地音乐", keys: ["local"] },
+	],
+};
 
 // ── Generic JSON settings editor ─────────────────────
 
@@ -695,6 +1270,469 @@ async function readFileBase64(file) {
 		reader.onerror = () => reject(new Error("读取文件失败"));
 		reader.readAsDataURL(file);
 	});
+}
+
+const CROP_MIME_BY_EXT = {
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".webp": "image/webp",
+	".avif": "image/avif",
+};
+
+const EXT_BY_CROP_MIME = {
+	"image/png": ".png",
+	"image/jpeg": ".jpg",
+	"image/webp": ".webp",
+	"image/avif": ".avif",
+};
+
+const CROPPABLE_EXTS = new Set([
+	".png",
+	".jpg",
+	".jpeg",
+	".webp",
+	".avif",
+	".bmp",
+]);
+
+const CROP_RATIOS = [
+	["", "自由比例"],
+	["1", "1 : 1（头像 / 图标）"],
+	["1.7777778", "16 : 9（横幅 / 封面）"],
+	["1.3333333", "4 : 3"],
+	["0.75", "3 : 4"],
+	["0.5625", "9 : 16（竖图）"],
+	["original", "原图比例"],
+];
+
+const cropEncodeCache = new Map();
+
+function clampNumber(value, min, max) {
+	return Math.min(Math.max(value, min), max);
+}
+
+function canvasToBlob(canvas, mime, quality) {
+	return new Promise((resolve) => {
+		canvas.toBlob((blob) => resolve(blob), mime, quality);
+	});
+}
+
+async function canEncodeImageMime(mime) {
+	if (cropEncodeCache.has(mime)) return cropEncodeCache.get(mime);
+	const canvas = document.createElement("canvas");
+	canvas.width = 2;
+	canvas.height = 2;
+	const context = canvas.getContext("2d");
+	context.fillStyle = "#0f8f6c";
+	context.fillRect(0, 0, 2, 2);
+	const blob = await canvasToBlob(canvas, mime, 0.8);
+	const supported = Boolean(blob && blob.type === mime);
+	cropEncodeCache.set(mime, supported);
+	return supported;
+}
+
+function resizeCropRect(rect, position, dx, dy, ratio, imgW, imgH, min) {
+	if (!ratio) {
+		let left = rect.x;
+		let top = rect.y;
+		let right = rect.x + rect.w;
+		let bottom = rect.y + rect.h;
+		if (position.includes("w")) {
+			left = clampNumber(left + dx, 0, right - min);
+		}
+		if (position.includes("e")) {
+			right = clampNumber(right + dx, left + min, imgW);
+		}
+		if (position.includes("n")) {
+			top = clampNumber(top + dy, 0, bottom - min);
+		}
+		if (position.includes("s")) {
+			bottom = clampNumber(bottom + dy, top + min, imgH);
+		}
+		return { x: left, y: top, w: right - left, h: bottom - top };
+	}
+	const hasW = position.includes("w");
+	const hasE = position.includes("e");
+	const hasN = position.includes("n");
+	const hasS = position.includes("s");
+	const isCorner = position.length === 2;
+	const wFromX = hasW ? rect.w - dx : hasE ? rect.w + dx : null;
+	const wFromY = hasN
+		? (rect.h - dy) * ratio
+		: hasS
+			? (rect.h + dy) * ratio
+			: null;
+	let targetW = wFromX;
+	if (targetW === null) {
+		targetW = wFromY;
+	} else if (isCorner && wFromY !== null) {
+		if (Math.abs(wFromY - rect.w) > Math.abs(wFromX - rect.w)) {
+			targetW = wFromY;
+		}
+	}
+	const minW = min * Math.max(1, ratio);
+	let maxW = Number.POSITIVE_INFINITY;
+	let anchorX;
+	if (hasW) {
+		anchorX = rect.x + rect.w;
+		maxW = Math.min(maxW, anchorX);
+	} else if (hasE) {
+		anchorX = rect.x;
+		maxW = Math.min(maxW, imgW - anchorX);
+	} else {
+		anchorX = rect.x + rect.w / 2;
+		maxW = Math.min(maxW, 2 * Math.min(anchorX, imgW - anchorX));
+	}
+	let anchorY;
+	if (hasN) {
+		anchorY = rect.y + rect.h;
+		maxW = Math.min(maxW, anchorY * ratio);
+	} else if (hasS) {
+		anchorY = rect.y;
+		maxW = Math.min(maxW, (imgH - anchorY) * ratio);
+	} else {
+		anchorY = rect.y + rect.h / 2;
+		maxW = Math.min(maxW, 2 * Math.min(anchorY, imgH - anchorY) * ratio);
+	}
+	if (!Number.isFinite(maxW)) maxW = imgW;
+	const boundedW = clampNumber(targetW, Math.min(minW, maxW), maxW);
+	const boundedH = boundedW / ratio;
+	let x;
+	if (hasW) x = anchorX - boundedW;
+	else if (hasE) x = anchorX;
+	else x = anchorX - boundedW / 2;
+	let y;
+	if (hasN) y = anchorY - boundedH;
+	else if (hasS) y = anchorY;
+	else y = anchorY - boundedH / 2;
+	return {
+		x: clampNumber(x, 0, imgW - boundedW),
+		y: clampNumber(y, 0, imgH - boundedH),
+		w: boundedW,
+		h: boundedH,
+	};
+}
+
+function openCropDialog(file, options = {}) {
+	return new Promise((resolve, reject) => {
+		const sourceExt = fileExtensionOf(file.name) || ".png";
+		const fixedExt = options.fixedExtension || null;
+		const outputMime = options.outputMime || "image/png";
+		const outputExt = options.outputExt || ".png";
+		const objectUrl = URL.createObjectURL(file);
+		let finished = false;
+		let drag = null;
+		let activeRatio = null;
+		let image = null;
+		let imgW = 0;
+		let imgH = 0;
+		let viewScale = 1;
+		let crop = null;
+
+		const modal = el("div", {
+			class: "crop-modal",
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-label": "裁剪图片",
+		});
+		const dialog = el("div", { class: "crop-dialog" });
+		const stage = el("div", { class: "crop-stage", hidden: true });
+		const canvas = document.createElement("canvas");
+		canvas.className = "crop-canvas";
+		const cropBox = el("div", { class: "crop-box", hidden: true });
+		const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map(
+			(position) =>
+				el("div", {
+					class: `crop-handle crop-handle-${position}`,
+					dataset: { position },
+				}),
+		);
+		cropBox.append(...handles);
+		stage.append(canvas, cropBox);
+		const ratioSelect = el(
+			"select",
+			{ class: "crop-ratio" },
+			CROP_RATIOS.map(([value, label]) => el("option", { value, text: label })),
+		);
+		const sizeLabel = el("span", { class: "muted small" });
+		const toolbar = el(
+			"div",
+			{ class: "crop-toolbar" },
+			el("label", {}, "裁剪比例 ", ratioSelect),
+			sizeLabel,
+		);
+		const cancelBtn = el("button", {
+			type: "button",
+			class: "btn",
+			text: "取消",
+		});
+		const originalBtn = el("button", {
+			type: "button",
+			class: "btn",
+			text: "原图上传",
+			disabled: true,
+		});
+		const applyBtn = el("button", {
+			type: "button",
+			class: "btn primary",
+			text: "应用裁剪并上传",
+			disabled: true,
+		});
+		const loading = el("div", {
+			class: "crop-loading muted",
+			text: "正在读取图片…",
+		});
+		const titleName = `${file.name}${
+			outputExt !== sourceExt ? ` → 输出 ${outputExt}` : ""
+		}`;
+		dialog.append(
+			el(
+				"div",
+				{ class: "crop-head" },
+				el("h3", { text: options.title || "裁剪图片" }),
+				el("div", { class: "muted small", text: titleName }),
+			),
+			stage,
+			toolbar,
+			el(
+				"div",
+				{ class: "crop-footer" },
+				el("span", {
+					class: "muted small",
+					text:
+						options.hint ||
+						"拖动裁剪框移动，拖动边缘或四角调整范围；Esc 取消。",
+				}),
+				el("div", { class: "actions" }, cancelBtn, originalBtn, applyBtn),
+			),
+			loading,
+		);
+		modal.append(dialog);
+
+		function onKeyDown(event) {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				cleanup(null);
+			}
+		}
+
+		function onPointerDown(event) {
+			if (!crop || (event.button !== undefined && event.button !== 0)) return;
+			const position = event.currentTarget.dataset.position || "move";
+			event.preventDefault();
+			event.stopPropagation();
+			drag = {
+				position,
+				startX: event.clientX,
+				startY: event.clientY,
+				rect: { ...crop },
+				ratio: activeRatio,
+				min: Math.max(8, 16 / viewScale),
+			};
+		}
+
+		function onPointerMove(event) {
+			if (!drag || !crop) return;
+			const dx = (event.clientX - drag.startX) / viewScale;
+			const dy = (event.clientY - drag.startY) / viewScale;
+			if (drag.position === "move") {
+				crop = {
+					...drag.rect,
+					x: clampNumber(drag.rect.x + dx, 0, imgW - drag.rect.w),
+					y: clampNumber(drag.rect.y + dy, 0, imgH - drag.rect.h),
+				};
+			} else {
+				crop = resizeCropRect(
+					drag.rect,
+					drag.position,
+					dx,
+					dy,
+					drag.ratio,
+					imgW,
+					imgH,
+					drag.min,
+				);
+			}
+			updateBox();
+		}
+
+		function onPointerUp() {
+			drag = null;
+		}
+
+		function cleanup(value, error) {
+			if (finished) return;
+			finished = true;
+			window.removeEventListener("keydown", onKeyDown);
+			window.removeEventListener("pointermove", onPointerMove);
+			window.removeEventListener("pointerup", onPointerUp);
+			window.removeEventListener("pointercancel", onPointerUp);
+			URL.revokeObjectURL(objectUrl);
+			modal.remove();
+			if (error) reject(error);
+			else resolve(value);
+		}
+
+		function updateBox() {
+			if (!crop) return;
+			cropBox.style.left = `${crop.x * viewScale}px`;
+			cropBox.style.top = `${crop.y * viewScale}px`;
+			cropBox.style.width = `${crop.w * viewScale}px`;
+			cropBox.style.height = `${crop.h * viewScale}px`;
+			sizeLabel.textContent = `输出 ${Math.max(1, Math.round(crop.w))} × ${Math.max(1, Math.round(crop.h))} px`;
+		}
+
+		cropBox.addEventListener("pointerdown", onPointerDown);
+		for (const handle of handles) {
+			handle.addEventListener("pointerdown", onPointerDown);
+		}
+		cancelBtn.addEventListener("click", () => cleanup(null));
+		originalBtn.addEventListener("click", () =>
+			cleanup({ file, cropped: false }),
+		);
+		ratioSelect.addEventListener("change", () => {
+			const selected = ratioSelect.value;
+			activeRatio =
+				selected === ""
+					? null
+					: selected === "original"
+						? imgW / imgH
+						: Number(selected);
+			if (activeRatio && imgW && imgH) {
+				let width = imgW;
+				let height = width / activeRatio;
+				if (height > imgH) {
+					height = imgH;
+					width = height * activeRatio;
+				}
+				crop = {
+					x: (imgW - width) / 2,
+					y: (imgH - height) / 2,
+					w: width,
+					h: height,
+				};
+				updateBox();
+			}
+		});
+		applyBtn.addEventListener("click", async () => {
+			if (!crop || !image) return;
+			applyBtn.disabled = true;
+			try {
+				const sx = clampNumber(Math.round(crop.x), 0, imgW - 1);
+				const sy = clampNumber(Math.round(crop.y), 0, imgH - 1);
+				const sw = Math.max(1, Math.min(Math.round(crop.w), imgW - sx));
+				const sh = Math.max(1, Math.min(Math.round(crop.h), imgH - sy));
+				const outCanvas = document.createElement("canvas");
+				outCanvas.width = sw;
+				outCanvas.height = sh;
+				const context = outCanvas.getContext("2d");
+				if (outputMime === "image/jpeg") {
+					context.fillStyle = "#ffffff";
+					context.fillRect(0, 0, sw, sh);
+				}
+				context.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+				const blob = await canvasToBlob(
+					outCanvas,
+					outputMime,
+					outputMime === "image/png" ? undefined : 0.92,
+				);
+				if (!blob) throw new Error("生成裁剪图片失败");
+				let finalExt = outputExt;
+				if (blob.type && blob.type !== outputMime) {
+					if (fixedExt) {
+						throw new Error(
+							`当前浏览器无法输出 ${fixedExt} 格式，请选择「原图上传」`,
+						);
+					}
+					finalExt = EXT_BY_CROP_MIME[blob.type] || finalExt;
+				}
+				const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+				const resultFile = new File([blob], `${baseName}${finalExt}`, {
+					type: blob.type || outputMime,
+					lastModified: Date.now(),
+				});
+				cleanup({ file: resultFile, cropped: true });
+			} catch (error) {
+				applyBtn.disabled = false;
+				toast(error.message, "error", 6000);
+			}
+		});
+
+		window.addEventListener("keydown", onKeyDown);
+		window.addEventListener("pointermove", onPointerMove);
+		window.addEventListener("pointerup", onPointerUp);
+		window.addEventListener("pointercancel", onPointerUp);
+		document.body.append(modal);
+
+		image = new Image();
+		image.onload = () => {
+			imgW = image.naturalWidth;
+			imgH = image.naturalHeight;
+			if (!imgW || !imgH) {
+				cleanup(null, new Error("图片尺寸无效，无法裁剪"));
+				return;
+			}
+			const maxW = Math.min(760, Math.max(260, window.innerWidth - 120));
+			const maxH = Math.min(460, Math.max(220, window.innerHeight - 300));
+			viewScale = Math.min(maxW / imgW, maxH / imgH, 1);
+			const displayW = Math.max(1, Math.round(imgW * viewScale));
+			const displayH = Math.max(1, Math.round(imgH * viewScale));
+			viewScale = Math.min(displayW / imgW, displayH / imgH);
+			canvas.width = imgW;
+			canvas.height = imgH;
+			canvas.style.width = `${displayW}px`;
+			canvas.style.height = `${displayH}px`;
+			stage.style.width = `${displayW}px`;
+			stage.style.height = `${displayH}px`;
+			const context = canvas.getContext("2d");
+			context.drawImage(image, 0, 0);
+			crop = { x: 0, y: 0, w: imgW, h: imgH };
+			updateBox();
+			loading.remove();
+			stage.hidden = false;
+			cropBox.hidden = false;
+			originalBtn.disabled = false;
+			applyBtn.disabled = false;
+		};
+		image.onerror = () => {
+			cleanup(null, new Error("图片读取失败，无法裁剪"));
+		};
+		image.src = objectUrl;
+	});
+}
+
+async function prepareUploadFile(file, options = {}) {
+	const sourceExt = fileExtensionOf(file.name);
+	if (!CROPPABLE_EXTS.has(sourceExt)) return file;
+	const fixedExt = options.fixedExtension || null;
+	if (fixedExt && !CROPPABLE_EXTS.has(fixedExt)) return file;
+	let outputExt = fixedExt || sourceExt;
+	let outputMime = CROP_MIME_BY_EXT[outputExt];
+	if (!outputMime) {
+		if (fixedExt) return file;
+		outputMime = "image/png";
+		outputExt = ".png";
+	}
+	if (outputMime === "image/avif") {
+		const supported = await canEncodeImageMime("image/avif");
+		if (!supported) {
+			if (fixedExt) {
+				toast("当前浏览器无法重新编码 .avif，将直接上传原图", "warn", 4500);
+				return file;
+			}
+			outputMime = "image/png";
+			outputExt = ".png";
+		}
+	}
+	const result = await openCropDialog(file, {
+		fixedExtension: fixedExt,
+		outputMime,
+		outputExt,
+		title: options.title,
+		hint: options.hint,
+	});
+	return result ? result.file : null;
 }
 
 async function uploadLocalFile(file, options = {}) {
@@ -749,13 +1787,15 @@ function createImageStringControl(value, setValue, options = {}) {
 		if (!file) return;
 		uploadBtn.disabled = true;
 		try {
-			const media = await uploadLocalFile(file, { silentSuccess: true });
+			const prepared = await prepareUploadFile(file);
+			if (!prepared) return;
+			const media = await uploadLocalFile(prepared, { silentSuccess: true });
 			input.value = `/uploads/${media.filename}`;
 			setValue(input.value);
 			updatePreview(input.value);
 			toast(
 				options.uploadHint ||
-					"图片已上传并填入路径，请点击右上角「保存并推送」后生效",
+					"图片已上传并填入路径（已加入同步列表），请点击「保存」后生效",
 				"warn",
 				5200,
 			);
@@ -775,7 +1815,7 @@ function createImageStringControl(value, setValue, options = {}) {
 function renderPrimitiveControl(value, path, setValue) {
 	const keyName =
 		[...path].reverse().find((item) => typeof item === "string") || "";
-	const pathKey = path.filter((item) => typeof item === "string").join(".");
+	const pathKey = pathKeyOf(path);
 	if (typeof value === "boolean") {
 		return el(
 			"div",
@@ -802,21 +1842,20 @@ function renderPrimitiveControl(value, path, setValue) {
 		});
 	}
 	if (typeof value === "string") {
-		const choices = CHOICES[pathKey];
+		const choices = choicesForPath(pathKey);
 		if (choices) {
 			const options = choices.includes(value) ? choices : [value, ...choices];
 			const select = el(
 				"select",
 				{ on: { change: (event) => setValue(event.target.value) } },
-				options.map((option) =>
-					el(
+				options.map((option) => {
+					const label = choiceLabelFor(pathKey, option);
+					return el(
 						"option",
 						{ value: option, selected: option === value },
-						CHOICE_LABELS[option]
-							? `${CHOICE_LABELS[option]} (${option})`
-							: option,
-					),
-				),
+						option === "" || label === option ? label : `${label} (${option})`,
+					);
+				}),
 			);
 			return select;
 		}
@@ -860,7 +1899,7 @@ function emptyItemFor(path) {
 		[...path].reverse().find((item) => typeof item === "string") || "";
 	const templates = {
 		links: { name: "", icon: "", url: "", showName: false },
-		favicon: { src: "" },
+		favicon: { src: "", theme: "", sizes: "" },
 		friends: {
 			title: "",
 			imgurl: "",
@@ -945,7 +1984,7 @@ function renderArrayField(key, arr, path, notify) {
 		el(
 			"div",
 			{ class: "field-label" },
-			el("span", { text: labelFor(key) }),
+			el("span", { text: labelFor(key, path) }),
 			el("code", { class: "key", text: key }),
 		),
 		el("div", { class: "array-field" }, list, addBtn),
@@ -954,7 +1993,12 @@ function renderArrayField(key, arr, path, notify) {
 }
 
 function renderValueField(key, value, path, setValue, notify) {
-	if (Array.isArray(value)) return renderArrayField(key, value, path, notify);
+	const hint = fieldHintFor(path);
+	if (Array.isArray(value)) {
+		const field = renderArrayField(key, value, path, notify);
+		if (hint) field.append(el("div", { class: "hint", text: hint }));
+		return field;
+	}
 	if (isPlainObject(value)) {
 		const group = el(
 			"fieldset",
@@ -962,7 +2006,7 @@ function renderValueField(key, value, path, setValue, notify) {
 			el(
 				"legend",
 				{},
-				el("span", { text: labelFor(key) }),
+				el("span", { text: labelFor(key, path) }),
 				" ",
 				el("code", { class: "key", text: key }),
 			),
@@ -986,7 +2030,7 @@ function renderValueField(key, value, path, setValue, notify) {
 				el(
 					"label",
 					{},
-					el("span", { text: labelFor(key) }),
+					el("span", { text: labelFor(key, path) }),
 					" ",
 					el("code", { class: "key", text: key }),
 				),
@@ -1000,10 +2044,11 @@ function renderValueField(key, value, path, setValue, notify) {
 		el(
 			"div",
 			{ class: "field-label" },
-			el("span", { text: labelFor(key) }),
+			el("span", { text: labelFor(key, path) }),
 			el("code", { class: "key", text: key }),
 		),
 		control,
+		hint ? el("div", { class: "hint", text: hint }) : null,
 	);
 }
 
@@ -1026,6 +2071,62 @@ function renderObject(obj, path, notify) {
 	return frag;
 }
 
+function renderSettingSections(draft, key, notifyDirty) {
+	const groups = SETTING_SECTIONS[key];
+	if (!groups) return renderObject(draft, [key], notifyDirty);
+	const frag = document.createDocumentFragment();
+	const used = new Set();
+	for (const group of groups) {
+		const keys = group.keys.filter((item) => item in draft);
+		if (!keys.length) continue;
+		const section = el(
+			"fieldset",
+			{ class: "field-group setting-section" },
+			el("legend", {}, el("span", { text: group.title })),
+		);
+		for (const fieldKey of keys) {
+			used.add(fieldKey);
+			section.append(
+				renderValueField(
+					fieldKey,
+					draft[fieldKey],
+					[key, fieldKey],
+					(newValue) => {
+						draft[fieldKey] = newValue;
+						notifyDirty();
+					},
+					notifyDirty,
+				),
+			);
+		}
+		frag.append(section);
+	}
+	const remaining = Object.keys(draft).filter((item) => !used.has(item));
+	if (remaining.length) {
+		const section = el(
+			"fieldset",
+			{ class: "field-group setting-section" },
+			el("legend", {}, el("span", { text: "其他设置" })),
+		);
+		for (const fieldKey of remaining) {
+			section.append(
+				renderValueField(
+					fieldKey,
+					draft[fieldKey],
+					[key, fieldKey],
+					(newValue) => {
+						draft[fieldKey] = newValue;
+						notifyDirty();
+					},
+					notifyDirty,
+				),
+			);
+		}
+		frag.append(section);
+	}
+	return frag;
+}
+
 function renderSettingsEditor(key) {
 	const draft = structuredClone(state.settings[key]);
 	state.settingsDraft[key] = draft;
@@ -1043,7 +2144,7 @@ function renderSettingsEditor(key) {
 	const saveBtn = el("button", {
 		type: "button",
 		class: "btn primary",
-		text: "保存并推送",
+		text: "保存",
 	});
 	const reloadBtn = el("button", {
 		type: "button",
@@ -1068,8 +2169,9 @@ function renderSettingsEditor(key) {
 			state.settings[key] = result.value;
 			state.dirty = false;
 			dirtyBadge.hidden = true;
-			applySyncResult(result.sync);
-			toast(`${title} 已保存`, "ok", 2600);
+			if (key === "site") applyAdminTheme();
+			applySyncResult(result.sync, { silentSuccess: true });
+			toast(`${title} 已保存，已加入同步列表`, "ok", 3200);
 		} catch (error) {
 			toast(error.message, "error", 6000);
 		} finally {
@@ -1077,7 +2179,7 @@ function renderSettingsEditor(key) {
 		}
 	});
 	const form = el("div", { class: "settings-form" });
-	form.append(renderObject(draft, [key], notifyDirty));
+	form.append(renderSettingSections(draft, key, notifyDirty));
 	const panel = el(
 		"div",
 		{ class: "panel" },
@@ -1090,7 +2192,7 @@ function renderSettingsEditor(key) {
 				el("h2", { text: title }),
 				el("p", {
 					class: "muted",
-					text: "修改后点击保存，后台会写入 src/config/generated/ 并提交到 GitHub。",
+					text: "修改后点击保存，会写入 src/config/generated/ 并加入同步列表；点击右上角「立即同步」后推送到 GitHub。",
 				}),
 			),
 			el("div", { class: "actions" }, dirtyBadge, reloadBtn, saveBtn),
@@ -1124,7 +2226,7 @@ function renderFooterEditor() {
 	const saveBtn = el("button", {
 		type: "button",
 		class: "btn primary",
-		text: "保存并推送",
+		text: "保存",
 	});
 	saveBtn.addEventListener("click", async () => {
 		saveBtn.disabled = true;
@@ -1136,8 +2238,8 @@ function renderFooterEditor() {
 			state.settings.footer = result.value;
 			state.dirty = false;
 			dirtyBadge.hidden = true;
-			applySyncResult(result.sync);
-			toast("页脚 HTML 已保存", "ok", 2600);
+			applySyncResult(result.sync, { silentSuccess: true });
+			toast("页脚 HTML 已保存，已加入同步列表", "ok", 3200);
 		} catch (error) {
 			toast(error.message, "error", 6000);
 		} finally {
@@ -1156,7 +2258,7 @@ function renderFooterEditor() {
 				el("h2", { text: "页脚 HTML" }),
 				el("p", {
 					class: "muted",
-					text: "写入 src/config/FooterConfig.html，可以放备案号、链接等自定义 HTML。",
+					text: "写入 src/config/FooterConfig.html，保存后加入同步列表；可以放备案号、链接等自定义 HTML。",
 				}),
 			),
 			el("div", { class: "actions" }, dirtyBadge, saveBtn),
@@ -1229,14 +2331,24 @@ async function deletePost(path, title) {
 		const result = await api(`/api/post?path=${encodeURIComponent(path)}`, {
 			method: "DELETE",
 		});
-		applySyncResult(result.sync);
+		applySyncResult(result.sync, { silentSuccess: true });
 		state.posts = (await api("/api/posts")).posts;
 		updateNavCounts();
 		state.postMode = null;
 		state.currentPost = null;
 		state.postDraft = null;
 		renderContent();
-		toast("文章已删除", "ok", 2600);
+		toast(
+			"文章已删除，已加入同步列表",
+			"warn",
+			10000,
+			result.undoToken
+				? {
+						label: "撤回",
+						onClick: () => performUndo(result.undoToken),
+					}
+				: null,
+		);
 	} catch (error) {
 		toast(error.message, "error", 6000);
 	}
@@ -1312,7 +2424,7 @@ function renderPosts() {
 				el("h2", { text: "文章" }),
 				el("p", {
 					class: "muted",
-					text: "文章保存为 src/content/posts/ 下的 Markdown，并自动提交到 GitHub。",
+					text: "文章保存为 src/content/posts/ 下的 Markdown，保存后加入同步列表；点击右上角「立即同步」后推送到 GitHub。",
 				}),
 			),
 			el(
@@ -1435,7 +2547,9 @@ function renderPostEditor() {
 		(value) => {
 			draft.image = value;
 		},
-		{ uploadHint: "封面图已上传并填入路径，请点击「保存文章」后生效" },
+		{
+			uploadHint: "封面图已上传（已加入同步列表），请点击「保存文章」后生效",
+		},
 	);
 	const pinnedCheck = el("input", {
 		type: "checkbox",
@@ -1481,8 +2595,10 @@ function renderPostEditor() {
 		if (!file) return;
 		insertImageBtn.disabled = true;
 		try {
-			const media = await uploadLocalFile(file, { silentSuccess: true });
-			const alt = file.name.replace(/\.[^.]+$/, "");
+			const prepared = await prepareUploadFile(file);
+			if (!prepared) return;
+			const media = await uploadLocalFile(prepared, { silentSuccess: true });
+			const alt = prepared.name.replace(/\.[^.]+$/, "");
 			const snippet = `![${alt}](${media.publicUrl})`;
 			const start = contentArea.selectionStart ?? draft.content.length;
 			const end = contentArea.selectionEnd ?? start;
@@ -1492,7 +2608,7 @@ function renderPostEditor() {
 			contentArea.focus();
 			contentArea.selectionStart = contentArea.selectionEnd =
 				start + snippet.length;
-			toast("图片已上传并插入正文，请保存文章后生效", "warn", 4500);
+			toast("图片已上传并插入正文，保存文章后一起进入同步列表", "warn", 4500);
 		} catch (error) {
 			toast(error.message, "error", 5500);
 		} finally {
@@ -1535,14 +2651,18 @@ function renderPostEditor() {
 							body: payload,
 						},
 					);
-			applySyncResult(result.sync);
+			applySyncResult(result.sync, { silentSuccess: true });
 			state.posts = (await api("/api/posts")).posts;
 			updateNavCounts();
 			state.postMode = null;
 			state.currentPost = null;
 			state.postDraft = null;
 			renderContent();
-			toast(isCreate ? "文章已创建" : "文章已更新", "ok", 2800);
+			toast(
+				isCreate ? "文章已创建，已加入同步列表" : "文章已更新，已加入同步列表",
+				"ok",
+				3200,
+			);
 		} catch (error) {
 			toast(error.message, "error", 6000);
 		} finally {
@@ -1675,7 +2795,7 @@ function renderPostEditor() {
 				}),
 				el("p", {
 					class: "muted",
-					text: "Frontmatter 字段与 Markdown 正文一起保存，提交后自动部署。",
+					text: "Frontmatter 字段与 Markdown 正文一起保存，保存后加入同步列表，点击「立即同步」后推送并部署。",
 				}),
 			),
 		),
@@ -1711,6 +2831,142 @@ function assetCategoryLabel(category) {
 	);
 }
 
+const ASSET_GROUP_LABELS = {
+	all: "全部",
+	wallpaper: "壁纸",
+	branding: "头像与 Logo",
+	article: "文章与项目图片",
+	favicon: "站点图标",
+	gallery: "图库",
+	music: "音乐与封面",
+	sponsor: "赞助码",
+	effects: "特效",
+	other: "其他",
+};
+
+const ASSET_GROUP_ORDER = [
+	"wallpaper",
+	"branding",
+	"article",
+	"favicon",
+	"gallery",
+	"music",
+	"sponsor",
+	"effects",
+	"other",
+];
+
+const UPLOAD_KIND_LABELS = {
+	all: "全部",
+	image: "图片",
+	audio: "音频",
+	video: "视频",
+};
+
+const UPLOAD_KIND_ORDER = ["image", "audio", "video"];
+
+const ASSET_THEME_LABELS = {
+	all: "全部模式",
+	light: "亮色模式",
+	dark: "深色模式",
+	general: "通用",
+};
+
+const ASSET_THEME_ORDER = ["light", "dark", "general"];
+
+function mediaKind(mime) {
+	if (String(mime).startsWith("image/")) return "image";
+	if (String(mime).startsWith("audio/")) return "audio";
+	if (String(mime).startsWith("video/")) return "video";
+	return "other";
+}
+
+function renderFilterChips(keys, labels, current, counts, onSelect) {
+	const bar = el("div", { class: "filter-bar" });
+	for (const key of keys) {
+		const button = el(
+			"button",
+			{
+				type: "button",
+				class: `filter-chip ${current === key ? "active" : ""}`,
+				on: { click: () => onSelect(key) },
+			},
+			el("span", { text: labels[key] || key }),
+			el("span", { class: "chip-count", text: String(counts[key] || 0) }),
+		);
+		bar.append(button);
+	}
+	return bar;
+}
+
+function buildAssetFilterBar(assets) {
+	const counts = { all: assets.length };
+	const themeCounts = { all: assets.length };
+	for (const asset of assets) {
+		const group = asset.group || "other";
+		counts[group] = (counts[group] || 0) + 1;
+		const theme = asset.theme || "general";
+		themeCounts[theme] = (themeCounts[theme] || 0) + 1;
+	}
+	if (state.assetGroup !== "all" && !counts[state.assetGroup]) {
+		state.assetGroup = "all";
+	}
+	if (state.assetTheme !== "all" && !themeCounts[state.assetTheme]) {
+		state.assetTheme = "all";
+	}
+	const keys = [
+		"all",
+		...ASSET_GROUP_ORDER.filter((group) => counts[group] > 0),
+	];
+	const groupBar = renderFilterChips(
+		keys,
+		ASSET_GROUP_LABELS,
+		state.assetGroup,
+		counts,
+		(group) => {
+			state.assetGroup = group;
+			renderContent();
+		},
+	);
+	const themeKeys = [
+		"all",
+		...ASSET_THEME_ORDER.filter((theme) => themeCounts[theme] > 0),
+	];
+	const themeBar = renderFilterChips(
+		themeKeys,
+		ASSET_THEME_LABELS,
+		state.assetTheme,
+		themeCounts,
+		(theme) => {
+			state.assetTheme = theme;
+			renderContent();
+		},
+	);
+	return el("div", { class: "filter-bars" }, groupBar, themeBar);
+}
+
+function buildUploadFilterBar(media) {
+	const counts = { all: media.length };
+	for (const item of media) {
+		const kind = mediaKind(item.mime);
+		counts[kind] = (counts[kind] || 0) + 1;
+	}
+	if (state.uploadKind !== "all" && !counts[state.uploadKind]) {
+		state.uploadKind = "all";
+	}
+	const keys = ["all", ...UPLOAD_KIND_ORDER.filter((kind) => counts[kind] > 0)];
+	return renderFilterChips(
+		keys,
+		UPLOAD_KIND_LABELS,
+		state.uploadKind,
+		counts,
+		(kind) => {
+			state.uploadKind = kind;
+			renderContent();
+		},
+	);
+}
+
 async function loadAssets() {
 	if (state.assetsLoading) return;
 	state.assetsLoading = true;
@@ -1736,20 +2992,23 @@ async function replaceRepoAsset(asset, file) {
 		`/api/assets/replace?path=${encodeURIComponent(asset.path)}`,
 		{ method: "POST", body: { filename: file.name, data: base64 } },
 	);
-	applySyncResult(result.sync);
+	applySyncResult(result.sync, { silentSuccess: true });
 	state.assetEpoch = Date.now();
 	if (Array.isArray(state.assets) && result.asset) {
 		const index = state.assets.findIndex((item) => item.path === asset.path);
 		if (index !== -1) state.assets[index] = result.asset;
 	}
-	toast(`已替换：${asset.path}`, "ok", 3000);
+	toast(`已替换：${asset.path}，已加入同步列表`, "ok", 3200);
 	renderContent();
 }
 
 async function deleteRepoAsset(asset) {
+	const themeNote = asset.theme
+		? `\n该资源属于${asset.theme === "dark" ? "深色模式" : "亮色模式"}；亮暗模式使用不同文件，本次只删除当前文件。`
+		: "";
 	if (
 		!window.confirm(
-			`确定从仓库删除 ${asset.path}？\n后台会检查页面配置和文章引用并阻止误删；源码中硬编码引用的资源不会被检测，请确认后再删。`,
+			`确定从仓库删除 ${asset.path}？${themeNote}\n后台会检查页面配置和文章引用并阻止误删；源码中硬编码引用的资源不会被检测，请确认后再删。`,
 		)
 	) {
 		return;
@@ -1759,13 +3018,23 @@ async function deleteRepoAsset(asset) {
 			`/api/assets?path=${encodeURIComponent(asset.path)}`,
 			{ method: "DELETE" },
 		);
-		applySyncResult(result.sync);
+		applySyncResult(result.sync, { silentSuccess: true });
 		state.assets = (state.assets || []).filter(
 			(item) => item.path !== asset.path,
 		);
 		updateNavCounts();
 		renderContent();
-		toast(`已删除：${asset.path}`, "ok", 2800);
+		toast(
+			`已删除：${asset.path}，已加入同步列表`,
+			"warn",
+			10000,
+			result.undoToken
+				? {
+						label: "撤回",
+						onClick: () => performUndo(result.undoToken),
+					}
+				: null,
+		);
 	} catch (error) {
 		toast(error.message, "error", 6500);
 	}
@@ -1778,8 +3047,18 @@ function renderUploadsGrid() {
 			text: "还没有上传过文件。上传图片、音频或视频后会生成 /uploads/... 路径。",
 		});
 	}
+	const visible = state.media.filter(
+		(item) =>
+			state.uploadKind === "all" || mediaKind(item.mime) === state.uploadKind,
+	);
+	if (!visible.length) {
+		return el("div", {
+			class: "empty-state",
+			text: "该分类下暂无已上传文件。",
+		});
+	}
 	const grid = el("div", { class: "media-grid" });
-	for (const item of state.media) {
+	for (const item of visible) {
 		const thumb = el("div", { class: "media-thumb" });
 		if (item.mime.startsWith("image/")) {
 			thumb.append(
@@ -1839,13 +3118,23 @@ function renderUploadsGrid() {
 											`/api/media?filename=${encodeURIComponent(item.filename)}`,
 											{ method: "DELETE" },
 										);
-										applySyncResult(result.sync);
+										applySyncResult(result.sync, { silentSuccess: true });
 										state.media = state.media.filter(
 											(mediaItem) => mediaItem.filename !== item.filename,
 										);
 										updateNavCounts();
 										renderContent();
-										toast("文件已删除", "ok", 2400);
+										toast(
+											"文件已删除，已加入同步列表",
+											"warn",
+											10000,
+											result.undoToken
+												? {
+														label: "撤回",
+														onClick: () => performUndo(result.undoToken),
+													}
+												: null,
+										);
 									} catch (error) {
 										toast(error.message, "error", 5500);
 									}
@@ -1861,17 +3150,32 @@ function renderUploadsGrid() {
 }
 
 function renderAssetsGrid() {
-	if (state.assets === null && state.assetsLoading) {
+	if (state.assets === null) {
 		return el("div", { class: "loading-inline", text: "正在读取仓库资源…" });
 	}
-	if (!state.assets?.length) {
+	if (!state.assets.length) {
 		return el("div", {
 			class: "empty-state",
 			text: "仓库里没有可管理的图片、音频或视频资源。",
 		});
 	}
+	const visible = state.assets.filter((asset) => {
+		const groupMatch =
+			state.assetGroup === "all" ||
+			(asset.group || "other") === state.assetGroup;
+		const themeMatch =
+			state.assetTheme === "all" ||
+			(asset.theme || "general") === state.assetTheme;
+		return groupMatch && themeMatch;
+	});
+	if (!visible.length) {
+		return el("div", {
+			class: "empty-state",
+			text: "该分类或模式下暂无站点资源。",
+		});
+	}
 	const grid = el("div", { class: "media-grid" });
-	for (const asset of state.assets) {
+	for (const asset of visible) {
 		const thumb = el("div", { class: "media-thumb" });
 		if (asset.kind === "image") {
 			const img = el("img", {
@@ -1907,7 +3211,19 @@ function renderAssetsGrid() {
 			if (!file) return;
 			replaceInput.disabled = true;
 			try {
-				await replaceRepoAsset(asset, file);
+				const targetExt = fileExtensionOf(asset.path);
+				const candidateExt = fileExtensionOf(file.name);
+				if (candidateExt !== targetExt) {
+					throw new Error(
+						`替换文件扩展名必须保持为 ${targetExt}，当前文件为 ${candidateExt || "无扩展名"}`,
+					);
+				}
+				const prepared = await prepareUploadFile(file, {
+					fixedExtension: targetExt,
+					title: `替换 ${asset.name}`,
+				});
+				if (!prepared) return;
+				await replaceRepoAsset(asset, prepared);
 			} catch (error) {
 				toast(error.message, "error", 6500);
 			} finally {
@@ -1915,10 +3231,24 @@ function renderAssetsGrid() {
 				replaceInput.value = "";
 			}
 		});
-		const metaParts = [assetCategoryLabel(asset.category)];
+		const metaParts = [
+			ASSET_GROUP_LABELS[asset.group] || assetCategoryLabel(asset.category),
+		];
 		if (asset.size !== null && asset.size !== undefined) {
 			metaParts.push(formatBytes(asset.size));
 		}
+		const badges = [];
+		if (asset.pending)
+			badges.push(el("span", { class: "badge warn", text: "待同步" }));
+		if (asset.theme) {
+			badges.push(
+				el("span", {
+					class: "badge",
+					text: asset.theme === "dark" ? "深色模式" : "亮色模式",
+				}),
+			);
+		}
+		badges.push(el("span", { class: "badge", text: asset.mime }));
 		grid.append(
 			el(
 				"div",
@@ -1934,7 +3264,7 @@ function renderAssetsGrid() {
 						"div",
 						{ class: "post-meta" },
 						el("span", { text: metaParts.join(" · ") }),
-						el("span", { class: "badge", text: asset.mime }),
+						...badges,
 					),
 					el(
 						"div",
@@ -1949,7 +3279,9 @@ function renderAssetsGrid() {
 							type: "button",
 							class: "btn small",
 							text: "替换",
-							title: "替换文件需保持原扩展名不变",
+							title: asset.theme
+								? `替换${asset.theme === "dark" ? "深色模式" : "亮色模式"}资源（仅修改此文件；另一模式使用不同文件，不会同步替换），扩展名保持不变`
+								: "替换文件需保持原扩展名不变，可先手动裁剪",
 							on: { click: () => replaceInput.click() },
 						}),
 						replaceInput,
@@ -1977,7 +3309,7 @@ function renderMedia() {
 	const uploadBtn = el("button", {
 		type: "button",
 		class: "btn primary",
-		text: "上传文件",
+		text: "上传 / 裁剪",
 		on: { click: () => uploadInput.click() },
 	});
 	uploadInput.addEventListener("change", async () => {
@@ -1988,7 +3320,9 @@ function renderMedia() {
 		try {
 			for (const file of files) {
 				try {
-					await uploadLocalFile(file);
+					const prepared = await prepareUploadFile(file);
+					if (!prepared) continue;
+					await uploadLocalFile(prepared, { silentSuccess: true });
 					succeeded += 1;
 				} catch (error) {
 					toast(`${file.name}: ${error.message}`, "error", 6500);
@@ -1998,7 +3332,9 @@ function renderMedia() {
 			uploadBtn.disabled = false;
 			uploadInput.value = "";
 			if (succeeded) {
-				toast(`已上传 ${succeeded} 个文件`, "ok", 2600);
+				state.mediaSubTab = "uploads";
+				state.uploadKind = "all";
+				toast(`已上传 ${succeeded} 个文件，已加入同步列表`, "ok", 3200);
 				renderContent();
 			}
 		}
@@ -2042,6 +3378,27 @@ function renderMedia() {
 			},
 		}),
 	);
+	let body;
+	if (state.mediaSubTab === "uploads") {
+		body = el(
+			"div",
+			{ class: "media-view" },
+			state.media.length ? buildUploadFilterBar(state.media) : null,
+			renderUploadsGrid(),
+		);
+	} else if (state.assets === null) {
+		body = el("div", {
+			class: "loading-inline",
+			text: state.assetsLoading ? "正在读取仓库资源…" : "准备读取仓库资源…",
+		});
+	} else {
+		body = el(
+			"div",
+			{ class: "media-view" },
+			state.assets.length ? buildAssetFilterBar(state.assets) : null,
+			renderAssetsGrid(),
+		);
+	}
 	return el(
 		"div",
 		{ class: "panel" },
@@ -2054,14 +3411,23 @@ function renderMedia() {
 				el("h2", { text: "媒体库" }),
 				el("p", {
 					class: "muted",
-					text: "预览、替换、删除仓库里的图片/音频/视频；新上传文件保存在 public/uploads/ 并提交到 GitHub。",
+					text: "按资源类型与亮色/深色模式分类筛选、预览、替换和删除站点资源；亮暗模式使用不同文件时会显示模式标签，替换/删除只影响当前文件。上传图片前会打开手动裁剪窗口（GIF/SVG/ICO 保留原图）。新文件保存在 public/uploads/，保存后加入同步列表，点击右上角「立即同步」后提交到 GitHub。",
 				}),
 			),
 			el("div", { class: "actions" }, uploadInput, uploadBtn),
 		),
 		subTabs,
-		state.mediaSubTab === "uploads" ? renderUploadsGrid() : renderAssetsGrid(),
+		body,
 	);
 }
 
+if (typeof window.matchMedia === "function") {
+	window
+		.matchMedia("(prefers-color-scheme: dark)")
+		.addEventListener?.("change", () => {
+			const mode = state.settings?.site?.themeColor?.defaultMode ?? "system";
+			if (mode === "system") applyAdminTheme();
+		});
+}
+applyAdminTheme();
 init();

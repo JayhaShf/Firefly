@@ -16,6 +16,15 @@ interface Props {
 const { class: className, style, widgetConfig } = Astro.props;
 
 const showTitle = widgetConfig?.showTitle !== false;
+const typeStyles = {
+	info: "border-sky-400/70",
+	warning: "border-amber-400/80",
+	success: "border-emerald-400/80",
+	error: "border-red-400/80",
+};
+const typeStyle =
+	typeStyles[config.type as keyof typeof typeStyles] ??
+	"border-neutral-300 dark:border-neutral-700";
 ---
 
 <!-- 组件显示现在由sidebarLayoutConfig统一控制，无需检查config.enable -->
@@ -28,8 +37,14 @@ const showTitle = widgetConfig?.showTitle !== false;
 >
   <div>
     <!-- 公告栏内容 -->
-    <div class="text-neutral-600 dark:text-neutral-300 leading-relaxed mb-3">
-      {config.content}
+    <div class:list={[
+      "leading-relaxed mb-3 border-l-2 pl-2.5 flex items-start gap-2",
+      typeStyle,
+    ]}>
+      {config.icon && (
+        <Icon name={config.icon} class="mt-1 shrink-0 text-base text-(--primary)" />
+      )}
+      <div class="text-neutral-600 dark:text-neutral-300">{config.content}</div>
     </div>
 
     <!-- 可选链接和关闭按钮 -->

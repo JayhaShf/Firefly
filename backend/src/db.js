@@ -151,22 +151,20 @@ export class AdminDb {
 	}
 
 	enqueueDelete(filePath, message) {
-		const pending = this.raw
-			.prepare(
-				"SELECT id, action FROM outbox WHERE path = ? ORDER BY id DESC LIMIT 1",
-			)
-			.get(filePath);
-		if (pending && pending.action === "put") {
-			// The file was never pushed yet; cancelling the pending put is enough.
-			this.raw.prepare("DELETE FROM outbox WHERE path = ?").run(filePath);
-			return;
-		}
 		this.raw.prepare("DELETE FROM outbox WHERE path = ?").run(filePath);
 		this.raw
 			.prepare(
 				"INSERT INTO outbox (path, action, content, message, created_at) VALUES (?, 'delete', NULL, ?, ?)",
 			)
 			.run(filePath, message, nowIso());
+	}
+
+	getOutboxByPath(filePath) {
+		return (
+			this.raw
+				.prepare("SELECT * FROM outbox WHERE path = ? ORDER BY id DESC LIMIT 1")
+				.get(filePath) || null
+		);
 	}
 
 	deleteOutboxRows(ids) {

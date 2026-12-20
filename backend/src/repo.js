@@ -202,6 +202,22 @@ export class GitHubRepoClient {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const { commitSha: parentSha, treeSha: baseTree } =
 				await this.getBranchHead();
+			let effectiveDeletes = deletePaths;
+			if (deletePaths.length) {
+				const remoteTree = await this.request(
+					"GET",
+					`/repos/${this.repo}/git/trees/${baseTree}?recursive=1`,
+				);
+				const existingPaths = new Set(
+					(remoteTree.tree || []).map((entry) => entry.path),
+				);
+				effectiveDeletes = deletePaths.filter((filePath) =>
+					existingPaths.has(filePath),
+				);
+			}
+			if (!putEntries.length && !effectiveDeletes.length) {
+				return { sha: null, url: null, skipped: true };
+			}
 			const tree = [];
 
 			for (const [filePath, content] of putEntries) {
@@ -220,7 +236,7 @@ export class GitHubRepoClient {
 					sha: blob.sha,
 				});
 			}
-			for (const filePath of deletePaths) {
+			for (const filePath of effectiveDeletes) {
 				tree.push({
 					path: filePath,
 					mode: "100644",
