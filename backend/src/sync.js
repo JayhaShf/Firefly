@@ -1,0 +1,162 @@
+import { seedPosts } from "./posts.js";
+import {
+	FOOTER_FILE,
+	JSON_SETTING_FILES,
+	serializeSetting,
+} from "./settings.js";
+
+export async function seedFromRepo(db, repoClient) {
+	const templates = {};
+	for (const [key, filePath] of Object.entries(JSON_SETTING_FILES)) {
+		const text = await repoClient.getFileText(filePath);
+		if (text === null) {
+			throw new Error(
+				`仓库缺少配置文件 ${filePath}，请先把最新代码推送到 GitHub`,
+			);
+		}
+		let parsed;
+		try {
+			parsed = JSON.parse(text);
+		} catch {
+			throw new Error(`${filePath} 不是有效的 JSON`);
+		}
+		templates[key] = parsed;
+		if (db.getSetting(key) === null) {
+			db.setSetting(key, serializeSetting(key, parsed));
+		}
+	}
+	const footer = await repoClient.getFileText(FOOTER_FILE);
+	if (footer === null) {
+		throw new Error(`仓库缺少配置文件 ${FOOTER_FILE}`);
+	}
+	if (db.getSetting("footer") === null) {
+		db.setSetting("footer", footer);
+	}
+	await seedPosts(db, repoClient);
+	return templates;
+}
+
+export class SyncService {
+	constructor({ db, repoClient, config }) {
+		this.db = db;
+		this.repo = repoClient;
+		this.config = config;
+		this.flushing = null;
+	}
+
+	getLastSync() {
+		const raw = this.db.getMeta("last_sync");
+		if (!raw) return null;
+		try {
+			return JSON.parse(raw);
+		} catch {
+			return null;
+		}
+	}
+
+	status() {
+		return {
+			mode: this.repo.mode,
+			repo: this.repo.mode === "github" ? this.config.github.repo : null,
+			branch: this.repo.mode === "github" ? this.config.github.branch : null,
+			pending: this.db.outboxRows().length,
+			lastSync: this.getLastSync(),
+		};
+	}
+
+	async flush() {
+		if (this.flushing) return this.flushing;
+		this.flushing = this._drain().finally(() => {
+			this.flushing = null;
+		});
+		return this.flushing;
+	}
+
+	async _drain() {
+		let result = {
+			ok: true,
+			synced: false,
+			pending: this.db.outboxRows().length,
+			lastSync: this.getLastSync(),
+		};
+		for (let index = 0; index < 20 && this.db.outboxRows().length; index++) {
+			result = await this._flush();
+		}
+		result.pending = this.db.outboxRows().length;
+		return result;
+	}
+
+	async _flush() {
+		const rows = this.db.outboxRows();
+		if (!rows.length) {
+			return {
+				ok: true,
+				synced: false,
+				pending: 0,
+				lastSync: this.getLastSync(),
+			};
+		}
+		const puts = {};
+		const deletes = new Set();
+		let message = "chore: 后台更新站点内容";
+		for (const row of rows) {
+			if (row.action === "put") {
+				puts[row.path] = Buffer.from(row.content);
+				deletes.delete(row.path);
+			} else {
+				delete puts[row.path];
+				deletes.add(row.path);
+			}
+			if (row.message) message = row.message;
+		}
+		const result = await this.repo.commit({
+			message,
+			puts,
+			deletes: [...deletes],
+		});
+		this.db.deleteOutboxRows(rows.map((row) => row.id));
+		const uploads = Object.keys(puts)
+			.filter((filePath) => filePath.startsWith("public/uploads/"))
+			.map((filePath) => filePath.slice("public/uploads/".length));
+		if (uploads.length) this.db.markMediaSynced(uploads);
+		const lastSync = {
+			at: new Date().toISOString(),
+			message,
+			sha: result.sha || null,
+			url: result.url || null,
+			mode: this.repo.mode,
+		};
+		this.db.setMeta("last_sync", JSON.stringify(lastSync));
+		return {
+			ok: true,
+			synced: true,
+			pending: 0,
+			commit: result.sha ? result : null,
+			lastSync,
+		};
+	}
+
+	async attemptFlush() {
+		try {
+			return await this.flush();
+		} catch (error) {
+			return {
+				ok: false,
+				synced: false,
+				pending: this.db.outboxRows().length,
+				error: error.message || String(error),
+				lastSync: this.getLastSync(),
+			};
+		}
+	}
+
+	async publishPut(filePath, content, message) {
+		this.db.enqueuePut(filePath, content, message);
+		return this.attemptFlush();
+	}
+
+	async publishDelete(filePath, message) {
+		this.db.enqueueDelete(filePath, message);
+		return this.attemptFlush();
+	}
+}

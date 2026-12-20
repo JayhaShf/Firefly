@@ -1,0 +1,32 @@
+{
+	"title": "JayhaShf 的博客",
+	"subtitle": "记录技术与生活",
+	"description": "JayhaShf 的个人博客，记录技术与生活。",
+	"keywords": [
+		"博客",
+		"技术博客",
+		"个人博客",
+		"Astro",
+		"Firefly"
+	],
+	"site_url": "https://blog.jayha.top",
+	"siteStartDate": "2026-12-20",
+	"themeColor": {
+		"hue": 165,
+		"defaultMode": "system"
+	},
+	"favicon": [
+		{
+			"src": "/favicon/firefly-32.png"
+		}
+	],
+	"navbar": {
+		"title": "JayhaShf 的博客",
+		"logo": {
+			"type": "image",
+			"value": "assets/images/logo/firefly-light.png",
+			"valueDark": "assets/images/logo/firefly-dark.png",
+			"alt": "🍀"
+		}
+	}
+}

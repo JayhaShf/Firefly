@@ -1,0 +1,16 @@
+{
+	"name": "firefly-admin-backend",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.23.4"
+	},
+	"scripts": {
+		"start": "node src/server.js",
+		"dev": "node --watch src/server.js"
+	},
+	"dependencies": {
+		"yaml": "^2.8.1"
+	}
+}

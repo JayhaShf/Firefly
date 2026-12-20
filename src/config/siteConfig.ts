@@ -1,6 +1,24 @@
 import type { SiteConfig } from "@/types/siteConfig";
 import { resolvePageToggles } from "../utils/page-toggle-utils";
 import { resolveSiteLang } from "../utils/site-config-utils";
+import rawSiteAdminConfig from "./generated/site.json";
+
+type SiteAdminConfig = {
+	title: string;
+	subtitle: string;
+	description: string;
+	keywords: string[];
+	site_url: string;
+	siteStartDate: string;
+	themeColor: SiteConfig["themeColor"];
+	favicon: SiteConfig["favicon"];
+	navbar: {
+		title: string;
+		logo: NonNullable<SiteConfig["navbar"]["logo"]>;
+	};
+};
+
+const siteAdminConfig = rawSiteAdminConfig as unknown as SiteAdminConfig;
 
 // 定义站点语言
 // 语言代码，例如：'zh_CN', 'zh_TW', 'en', 'ja', 'ru', 'ko', 'es'。
@@ -40,7 +58,7 @@ const pages = resolvePageToggles({
 	sponsor: true,
 });
 
-export const siteConfig: SiteConfig = {
+const defaultSiteConfig: SiteConfig = {
 	// 站点标题
 	title: "JayhaShf 的博客",
 
@@ -359,4 +377,21 @@ export const siteConfig: SiteConfig = {
 
 	// 页面开关配置，在本配置文件顶部pages定义
 	pages,
+};
+
+export const siteConfig: SiteConfig = {
+	...defaultSiteConfig,
+	title: siteAdminConfig.title,
+	subtitle: siteAdminConfig.subtitle,
+	description: siteAdminConfig.description,
+	keywords: siteAdminConfig.keywords,
+	site_url: siteAdminConfig.site_url,
+	siteStartDate: siteAdminConfig.siteStartDate,
+	themeColor: siteAdminConfig.themeColor,
+	favicon: siteAdminConfig.favicon,
+	navbar: {
+		...defaultSiteConfig.navbar,
+		title: siteAdminConfig.navbar.title,
+		logo: siteAdminConfig.navbar.logo,
+	},
 };

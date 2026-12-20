@@ -1,0 +1,542 @@
+import fs from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+	buildGithubAuthorizeUrl,
+	createSession,
+	exchangeGithubCode,
+	fetchGithubUser,
+	getSession,
+	OAUTH_STATE_COOKIE,
+	oauthConfigured,
+	parseCookies,
+	randomToken,
+	SESSION_COOKIE,
+	serializeCookie,
+} from "./auth.js";
+import { loadConfig } from "./config.js";
+import { AdminDb } from "./db.js";
+import { deleteMedia, getMediaFile, listMedia, uploadMedia } from "./media.js";
+import {
+	listPostSummaries,
+	normalizePostInput,
+	POSTS_DIR,
+	rowToPost,
+	serializePostFile,
+} from "./posts.js";
+import { createRepoClient } from "./repo.js";
+import {
+	SETTING_KEYS,
+	serializeSetting,
+	settingFilePath,
+	validateSetting,
+} from "./settings.js";
+import { SyncService, seedFromRepo } from "./sync.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(__dirname, "../public");
+
+class HttpError extends Error {
+	constructor(status, message) {
+		super(message);
+		this.status = status;
+	}
+}
+
+const config = loadConfig();
+const db = new AdminDb(config.dataDir);
+const repoClient = createRepoClient(config);
+const templates = await seedFromRepo(db, repoClient);
+const sync = new SyncService({ db, repoClient, config });
+if (db.outboxRows().length) {
+	const result = await sync.attemptFlush();
+	if (!result.ok) {
+		console.error("[startup] pending outbox sync failed:", result.error);
+	}
+}
+
+function applyCommonHeaders(res) {
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	res.setHeader("Referrer-Policy", "no-referrer");
+	res.setHeader("X-Frame-Options", "DENY");
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+	const body = JSON.stringify(data);
+	res.writeHead(status, {
+		"Content-Type": "application/json; charset=utf-8",
+		"Content-Length": Buffer.byteLength(body),
+		"Cache-Control": "no-store",
+		...extraHeaders,
+	});
+	res.end(body);
+}
+
+function sendHtml(res, status, html) {
+	res.writeHead(status, {
+		"Content-Type": "text/html; charset=utf-8",
+		"Content-Length": Buffer.byteLength(html),
+		"Cache-Control": "no-store",
+		"Content-Security-Policy":
+			"default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+	});
+	res.end(html);
+}
+
+function sendRedirect(res, location, setCookies = []) {
+	const headers = { Location: location, "Cache-Control": "no-store" };
+	if (setCookies.length) headers["Set-Cookie"] = setCookies;
+	res.writeHead(302, headers);
+	res.end();
+}
+
+function readBody(req, limit) {
+	return new Promise((resolve, reject) => {
+		let size = 0;
+		const chunks = [];
+		req.on("data", (chunk) => {
+			size += chunk.length;
+			if (size > limit) {
+				reject(new HttpError(413, "请求体过大"));
+				req.destroy();
+				return;
+			}
+			chunks.push(chunk);
+		});
+		req.on("end", () => {
+			if (!chunks.length) {
+				resolve({});
+				return;
+			}
+			try {
+				const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+				if (!data || typeof data !== "object" || Array.isArray(data)) {
+					reject(new HttpError(400, "请求体应为 JSON 对象"));
+					return;
+				}
+				resolve(data);
+			} catch {
+				reject(new HttpError(400, "JSON 格式错误"));
+			}
+		});
+		req.on("error", (error) => reject(error));
+	});
+}
+
+function sessionCookie(session) {
+	return serializeCookie(SESSION_COOKIE, session.id, {
+		maxAge: config.auth.sessionTtlDays * 24 * 60 * 60,
+		secure: config.cookieSecure,
+	});
+}
+
+function clearedSessionCookie() {
+	return serializeCookie(SESSION_COOKIE, "", {
+		maxAge: 0,
+		secure: config.cookieSecure,
+	});
+}
+
+function getSettingsForClient() {
+	const raw = db.allSettings();
+	const result = {};
+	for (const key of SETTING_KEYS) {
+		if (key === "footer") {
+			result.footer = raw.footer ?? "";
+		} else {
+			try {
+				result[key] = raw[key] ? JSON.parse(raw[key]) : null;
+			} catch {
+				result[key] = null;
+			}
+		}
+	}
+	return result;
+}
+
+function getAuthFlags() {
+	return {
+		oauthConfigured: oauthConfigured(config),
+		devLoginEnabled: config.auth.devLogin,
+		adminLogin: config.auth.adminLogin,
+	};
+}
+
+async function handleStatic(res, pathname) {
+	const fileMap = {
+		"/": ["index.html", "text/html; charset=utf-8"],
+		"/index.html": ["index.html", "text/html; charset=utf-8"],
+		"/app.js": ["app.js", "text/javascript; charset=utf-8"],
+		"/styles.css": ["styles.css", "text/css; charset=utf-8"],
+	};
+	const entry = fileMap[pathname];
+	if (!entry) return false;
+	const [filename, contentType] = entry;
+	const body = await fs.readFile(path.join(PUBLIC_DIR, filename));
+	if (contentType.startsWith("text/html")) {
+		sendHtml(res, 200, body.toString("utf8"));
+		return true;
+	}
+	res.writeHead(200, {
+		"Content-Type": contentType,
+		"Content-Length": body.length,
+		"Cache-Control": "no-cache",
+		"Content-Security-Policy": "default-src 'self'",
+	});
+	res.end(body);
+	return true;
+}
+
+async function handleRequest(req, res) {
+	applyCommonHeaders(res);
+	const method = req.method || "GET";
+	const url = new URL(
+		req.url || "/",
+		`http://${req.headers.host || "localhost"}`,
+	);
+	const pathname = url.pathname;
+
+	if (pathname === "/healthz" && method === "GET") {
+		sendJson(res, 200, { ok: true });
+		return;
+	}
+
+	if (pathname === "/favicon.ico" && method === "GET") {
+		res.writeHead(204);
+		res.end();
+		return;
+	}
+
+	// ── OAuth login ──────────────────────────────────────
+	if (pathname === "/auth/github" && method === "GET") {
+		if (!oauthConfigured(config)) {
+			sendHtml(
+				res,
+				503,
+				"<h1>GitHub OAuth 未配置</h1><p>请设置 GITHUB_CLIENT_ID 和 GITHUB_CLIENT_SECRET。</p>",
+			);
+			return;
+		}
+		const state = randomToken(24);
+		const stateCookie = serializeCookie(OAUTH_STATE_COOKIE, state, {
+			maxAge: 600,
+			secure: config.cookieSecure,
+		});
+		sendRedirect(res, buildGithubAuthorizeUrl(config, state), [stateCookie]);
+		return;
+	}
+
+	if (pathname === "/auth/github/callback" && method === "GET") {
+		const cookies = parseCookies(req.headers.cookie || "");
+		const state = url.searchParams.get("state");
+		const code = url.searchParams.get("code");
+		if (
+			!state ||
+			!cookies[OAUTH_STATE_COOKIE] ||
+			state !== cookies[OAUTH_STATE_COOKIE]
+		) {
+			sendHtml(
+				res,
+				400,
+				"<h1>OAuth state 校验失败</h1><p>请返回重新登录。</p>",
+			);
+			return;
+		}
+		if (!code) {
+			sendHtml(res, 400, "<h1>缺少授权码</h1>");
+			return;
+		}
+		let githubUser;
+		try {
+			const token = await exchangeGithubCode(config, code);
+			githubUser = await fetchGithubUser(token);
+		} catch (error) {
+			sendHtml(res, 502, `<h1>GitHub 登录失败</h1><p>${error.message}</p>`);
+			return;
+		}
+		if (
+			githubUser.login.toLowerCase() !== config.auth.adminLogin.toLowerCase()
+		) {
+			sendHtml(
+				res,
+				403,
+				`<h1>无权登录</h1><p>账号 ${githubUser.login} 不是管理员。</p>`,
+			);
+			return;
+		}
+		const session = createSession(
+			db,
+			githubUser.login,
+			config.auth.sessionTtlDays,
+		);
+		const clearState = serializeCookie(OAUTH_STATE_COOKIE, "", {
+			maxAge: 0,
+			secure: config.cookieSecure,
+		});
+		sendRedirect(res, "/", [sessionCookie(session), clearState]);
+		return;
+	}
+
+	if (pathname === "/auth/dev" && method === "GET") {
+		if (!config.auth.devLogin) {
+			sendHtml(res, 404, "<h1>未启用</h1>");
+			return;
+		}
+		const session = createSession(
+			db,
+			config.auth.adminLogin,
+			config.auth.sessionTtlDays,
+		);
+		sendRedirect(res, "/", [sessionCookie(session)]);
+		return;
+	}
+
+	if (pathname === "/auth/logout" && method === "POST") {
+		const session = getSession(db, req);
+		if (session) db.deleteSession(session.cookieId);
+		sendJson(res, 200, { ok: true }, { "Set-Cookie": clearedSessionCookie() });
+		return;
+	}
+
+	// ── Public auth status ───────────────────────────────
+	if (pathname === "/api/me" && method === "GET") {
+		const session = getSession(db, req);
+		sendJson(res, 200, {
+			authenticated: Boolean(session),
+			login: session?.login ?? null,
+			csrfToken: session?.csrf ?? null,
+			...getAuthFlags(),
+		});
+		return;
+	}
+
+	// ── Protected API ────────────────────────────────────
+	if (pathname.startsWith("/api/")) {
+		const session = getSession(db, req);
+		if (!session) {
+			sendJson(res, 401, { error: "未登录" });
+			return;
+		}
+		if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+			if (req.headers["x-csrf-token"] !== session.csrf) {
+				sendJson(res, 403, { error: "CSRF 校验失败，请刷新页面重试" });
+				return;
+			}
+		}
+
+		if (pathname === "/api/bootstrap" && method === "GET") {
+			sendJson(res, 200, {
+				user: { login: session.login },
+				settings: getSettingsForClient(),
+				posts: listPostSummaries(db),
+				media: listMedia(db),
+				sync: sync.status(),
+				csrfToken: session.csrf,
+				...getAuthFlags(),
+			});
+			return;
+		}
+
+		if (pathname === "/api/sync" && method === "POST") {
+			const result = await sync.attemptFlush();
+			sendJson(res, result.ok ? 200 : 502, result);
+			return;
+		}
+
+		if (pathname.startsWith("/api/settings/") && method === "PUT") {
+			const key = decodeURIComponent(pathname.slice("/api/settings/".length));
+			if (!SETTING_KEYS.includes(key)) {
+				sendJson(res, 404, { error: `未知配置项: ${key}` });
+				return;
+			}
+			const body = await readBody(req, config.maxBodyBytes);
+			if (!("value" in body)) throw new HttpError(400, "缺少 value 字段");
+			let validated;
+			try {
+				validated = validateSetting(
+					key,
+					body.value,
+					key === "footer" ? null : templates[key],
+				);
+			} catch (error) {
+				throw new HttpError(400, error.message);
+			}
+			const serialized = serializeSetting(key, validated);
+			db.setSetting(key, serialized);
+			const syncResult = await sync.publishPut(
+				settingFilePath(key),
+				serialized,
+				`chore: 更新${key}配置`,
+			);
+			sendJson(res, 200, { ok: true, key, value: validated, sync: syncResult });
+			return;
+		}
+
+		if (pathname === "/api/posts" && method === "GET") {
+			sendJson(res, 200, { posts: listPostSummaries(db) });
+			return;
+		}
+
+		if (pathname === "/api/post" && method === "GET") {
+			const filePath = url.searchParams.get("path") || "";
+			const row = db.getPost(filePath);
+			if (!row) throw new HttpError(404, "文章不存在");
+			sendJson(res, 200, { post: rowToPost(row) });
+			return;
+		}
+
+		if (pathname === "/api/posts" && method === "POST") {
+			const body = await readBody(req, config.maxBodyBytes);
+			let post;
+			try {
+				post = normalizePostInput(body, { isCreate: true });
+			} catch (error) {
+				throw new HttpError(400, error.message);
+			}
+			if (db.getPost(post.path)) {
+				throw new HttpError(409, `文章文件已存在: ${post.path}`);
+			}
+			db.insertPost(post);
+			const markdown = serializePostFile(post);
+			const syncResult = await sync.publishPut(
+				`${POSTS_DIR}/${post.path}`,
+				markdown,
+				`feat: 新建文章《${post.title}》`,
+			);
+			sendJson(res, 201, {
+				post: rowToPost(db.getPost(post.path)),
+				sync: syncResult,
+			});
+			return;
+		}
+
+		if (pathname === "/api/post" && method === "PUT") {
+			const filePath = url.searchParams.get("path") || "";
+			const row = db.getPost(filePath);
+			if (!row) throw new HttpError(404, "文章不存在");
+			const existing = rowToPost(row);
+			const body = await readBody(req, config.maxBodyBytes);
+			let post;
+			try {
+				post = normalizePostInput(body, { existing });
+			} catch (error) {
+				throw new HttpError(400, error.message);
+			}
+			db.updatePost(filePath, post);
+			const markdown = serializePostFile(post);
+			const syncResult = await sync.publishPut(
+				`${POSTS_DIR}/${filePath}`,
+				markdown,
+				`docs: 更新文章《${post.title}》`,
+			);
+			sendJson(res, 200, {
+				post: rowToPost(db.getPost(filePath)),
+				sync: syncResult,
+			});
+			return;
+		}
+
+		if (pathname === "/api/post" && method === "DELETE") {
+			const filePath = url.searchParams.get("path") || "";
+			const row = db.getPost(filePath);
+			if (!row) throw new HttpError(404, "文章不存在");
+			db.deletePost(filePath);
+			const syncResult = await sync.publishDelete(
+				`${POSTS_DIR}/${filePath}`,
+				`docs: 删除文章《${row.title}》`,
+			);
+			sendJson(res, 200, { ok: true, path: filePath, sync: syncResult });
+			return;
+		}
+
+		if (pathname === "/api/media" && method === "GET") {
+			sendJson(res, 200, { media: listMedia(db) });
+			return;
+		}
+
+		if (pathname === "/api/media/file" && method === "GET") {
+			const filename = url.searchParams.get("name") || "";
+			const file = getMediaFile(db, filename);
+			if (!file) throw new HttpError(404, "文件不存在");
+			res.writeHead(200, {
+				"Content-Type": file.mime,
+				"Content-Length": file.data.length,
+				"Cache-Control": "private, max-age=3600",
+				"Content-Security-Policy":
+					"default-src 'none'; style-src 'unsafe-inline'",
+				"Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+			});
+			res.end(file.data);
+			return;
+		}
+
+		if (pathname === "/api/media" && method === "POST") {
+			const body = await readBody(req, config.maxBodyBytes);
+			let result;
+			try {
+				result = await uploadMedia({ db, sync, config, input: body });
+			} catch (error) {
+				if (error.status) throw error;
+				throw new HttpError(400, error.message);
+			}
+			sendJson(res, 201, result);
+			return;
+		}
+
+		if (pathname === "/api/media" && method === "DELETE") {
+			const filename = url.searchParams.get("filename") || "";
+			let result;
+			try {
+				result = await deleteMedia({ db, sync, filename });
+			} catch (error) {
+				if (error.status) throw error;
+				throw new HttpError(400, error.message);
+			}
+			sendJson(res, 200, result);
+			return;
+		}
+
+		throw new HttpError(404, "API 不存在");
+	}
+
+	if (method === "GET" && (await handleStatic(res, pathname))) {
+		return;
+	}
+	throw new HttpError(404, "页面不存在");
+}
+
+const server = http.createServer(async (req, res) => {
+	try {
+		await handleRequest(req, res);
+	} catch (error) {
+		const status = error.status || 500;
+		if (status >= 500) console.error("[request]", req.method, req.url, error);
+		if (!res.headersSent) {
+			if (error instanceof HttpError) {
+				sendJson(res, status, { error: error.message });
+			} else {
+				sendJson(res, status, {
+					error:
+						req.url?.startsWith("/api/") || req.url?.startsWith("/auth/")
+							? "服务器内部错误"
+							: "Not Found",
+				});
+			}
+		} else {
+			res.end();
+		}
+	}
+});
+
+server.listen(config.port, config.host, () => {
+	console.log(
+		`[firefly-admin] listening on http://${config.host}:${config.port} ` +
+			`(repo mode: ${config.repoMode}, public: ${config.publicBaseUrl})`,
+	);
+	if (config.auth.devLogin) {
+		console.warn(
+			"[firefly-admin] DEV_LOGIN=1 已启用，仅限本地开发，请勿用于生产环境",
+		);
+	}
+});

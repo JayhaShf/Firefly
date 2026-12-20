@@ -22,6 +22,9 @@ pnpm-debug.log*
 .env
 .env.production
 
+# admin backend local data
+backend/data/
+
 # macOS-specific files
 .DS_Store
 

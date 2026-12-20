@@ -1,0 +1,288 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const POSTS_PREFIX = "src/content/posts/";
+const POST_FILE_RE = /\.(md|mdx)$/i;
+
+function sleep(ms) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function encodePath(filePath) {
+	return filePath.split("/").map(encodeURIComponent).join("/");
+}
+
+export class GitHubRepoClient {
+	constructor({ repo, branch, token, apiBase = "https://api.github.com" }) {
+		this.repo = repo;
+		this.branch = branch;
+		this.token = token;
+		this.apiBase = apiBase;
+	}
+
+	mode = "github";
+
+	branchPath() {
+		return this.branch.split("/").map(encodeURIComponent).join("/");
+	}
+
+	async request(method, endpoint, body) {
+		const response = await fetch(`${this.apiBase}${endpoint}`, {
+			method,
+			headers: {
+				Accept: "application/vnd.github+json",
+				Authorization: `Bearer ${this.token}`,
+				"X-GitHub-Api-Version": "2022-11-28",
+				"User-Agent": "firefly-admin-backend",
+				...(body ? { "Content-Type": "application/json" } : {}),
+			},
+			body: body ? JSON.stringify(body) : undefined,
+		});
+		const text = await response.text();
+		let data = null;
+		if (text) {
+			try {
+				data = JSON.parse(text);
+			} catch {
+				data = null;
+			}
+		}
+		if (!response.ok) {
+			const message = data?.message || text || response.statusText;
+			const error = new Error(`GitHub API ${response.status}: ${message}`);
+			error.status = response.status;
+			throw error;
+		}
+		return data;
+	}
+
+	async getFileText(filePath) {
+		try {
+			const data = await this.request(
+				"GET",
+				`/repos/${this.repo}/contents/${encodePath(filePath)}?ref=${encodeURIComponent(this.branch)}`,
+			);
+			if (Array.isArray(data) || typeof data.content !== "string") {
+				throw new Error(`Unexpected contents response for ${filePath}`);
+			}
+			return Buffer.from(data.content, "base64").toString("utf8");
+		} catch (error) {
+			if (error.status === 404) return null;
+			throw error;
+		}
+	}
+
+	async getBlobText(sha) {
+		const data = await this.request(
+			"GET",
+			`/repos/${this.repo}/git/blobs/${encodeURIComponent(sha)}`,
+		);
+		return Buffer.from(data.content || "", data.encoding || "base64").toString(
+			"utf8",
+		);
+	}
+
+	async getBranchHead() {
+		const ref = await this.request(
+			"GET",
+			`/repos/${this.repo}/git/ref/heads/${this.branchPath()}`,
+		);
+		const commitSha = ref.object.sha;
+		const commit = await this.request(
+			"GET",
+			`/repos/${this.repo}/git/commits/${commitSha}`,
+		);
+		return { commitSha, treeSha: commit.tree.sha };
+	}
+
+	async listPostFiles() {
+		const { treeSha } = await this.getBranchHead();
+		const tree = await this.request(
+			"GET",
+			`/repos/${this.repo}/git/trees/${treeSha}?recursive=1`,
+		);
+		const entries = (tree.tree || []).filter(
+			(entry) =>
+				entry.type === "blob" &&
+				entry.path.startsWith(POSTS_PREFIX) &&
+				POST_FILE_RE.test(entry.path),
+		);
+		const results = [];
+		const concurrency = 6;
+		let cursor = 0;
+		const client = this;
+		async function worker() {
+			while (cursor < entries.length) {
+				const entry = entries[cursor++];
+				results.push({
+					path: entry.path.slice(POSTS_PREFIX.length),
+					content: await client.getBlobText(entry.sha),
+				});
+			}
+		}
+		await Promise.all(
+			Array.from({ length: Math.min(concurrency, entries.length) }, worker),
+		);
+		return results;
+	}
+
+	async commit({ message, puts, deletes }) {
+		const putEntries = Object.entries(puts || {}).filter(
+			([, content]) => content !== undefined && content !== null,
+		);
+		const deletePaths = (deletes || []).filter(
+			(filePath) => !(filePath in (puts || {})),
+		);
+		if (!putEntries.length && !deletePaths.length) {
+			return { sha: null, url: null, skipped: true };
+		}
+
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const { commitSha: parentSha, treeSha: baseTree } =
+				await this.getBranchHead();
+			const tree = [];
+
+			for (const [filePath, content] of putEntries) {
+				const buffer = Buffer.isBuffer(content)
+					? content
+					: Buffer.from(content, "utf8");
+				const blob = await this.request(
+					"POST",
+					`/repos/${this.repo}/git/blobs`,
+					{ content: buffer.toString("base64"), encoding: "base64" },
+				);
+				tree.push({
+					path: filePath,
+					mode: "100644",
+					type: "blob",
+					sha: blob.sha,
+				});
+			}
+			for (const filePath of deletePaths) {
+				tree.push({
+					path: filePath,
+					mode: "100644",
+					type: "blob",
+					sha: null,
+				});
+			}
+
+			const newTree = await this.request(
+				"POST",
+				`/repos/${this.repo}/git/trees`,
+				{ base_tree: baseTree, tree },
+			);
+			const newCommit = await this.request(
+				"POST",
+				`/repos/${this.repo}/git/commits`,
+				{ message, tree: newTree.sha, parents: [parentSha] },
+			);
+			try {
+				await this.request(
+					"PATCH",
+					`/repos/${this.repo}/git/refs/heads/${this.branchPath()}`,
+					{ sha: newCommit.sha, force: false },
+				);
+				return {
+					sha: newCommit.sha,
+					url: `https://github.com/${this.repo}/commit/${newCommit.sha}`,
+				};
+			} catch (error) {
+				if (error.status === 422 && attempt < 2) {
+					await sleep(300);
+					continue;
+				}
+				throw error;
+			}
+		}
+		throw new Error("Failed to update branch after retries");
+	}
+}
+
+export class LocalRepoClient {
+	mode = "local";
+
+	constructor(rootDir) {
+		this.root = path.resolve(rootDir);
+	}
+
+	resolve(filePath) {
+		const full = path.resolve(this.root, filePath);
+		if (full !== this.root && !full.startsWith(this.root + path.sep)) {
+			throw new Error(`Path escapes repository: ${filePath}`);
+		}
+		return full;
+	}
+
+	async getFileText(filePath) {
+		try {
+			return await fs.readFile(this.resolve(filePath), "utf8");
+		} catch (error) {
+			if (error.code === "ENOENT") return null;
+			throw error;
+		}
+	}
+
+	async listPostFiles() {
+		const results = [];
+		const rootDir = this.resolve(POSTS_PREFIX);
+		async function walk(dir, prefix) {
+			let entries;
+			try {
+				entries = await fs.readdir(dir, { withFileTypes: true });
+			} catch (error) {
+				if (error.code === "ENOENT") return;
+				throw error;
+			}
+			for (const entry of entries) {
+				const relative = prefix + entry.name;
+				if (entry.isDirectory()) {
+					await walk(path.join(dir, entry.name), `${relative}/`);
+				} else if (entry.isFile() && POST_FILE_RE.test(entry.name)) {
+					results.push({
+						path: relative,
+						content: await fs.readFile(path.join(dir, entry.name), "utf8"),
+					});
+				}
+			}
+		}
+		await walk(rootDir, "");
+		return results.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	async commit({ puts, deletes }) {
+		const written = Object.entries(puts || {}).filter(
+			([, content]) => content !== undefined && content !== null,
+		);
+		const removed = (deletes || []).filter(
+			(filePath) => !(filePath in (puts || {})),
+		);
+		if (!written.length && !removed.length) {
+			return { sha: null, url: null, skipped: true };
+		}
+		for (const [filePath, content] of written) {
+			const full = this.resolve(filePath);
+			await fs.mkdir(path.dirname(full), { recursive: true });
+			const buffer = Buffer.isBuffer(content)
+				? content
+				: Buffer.from(content, "utf8");
+			await fs.writeFile(full, buffer);
+		}
+		for (const filePath of removed) {
+			await fs.rm(this.resolve(filePath), { force: true });
+		}
+		return { sha: null, url: null };
+	}
+}
+
+export function createRepoClient(config) {
+	if (config.repoMode === "local") {
+		return new LocalRepoClient(config.localRepoPath);
+	}
+	return new GitHubRepoClient({
+		repo: config.github.repo,
+		branch: config.github.branch,
+		token: config.github.token,
+		apiBase: config.github.apiBase,
+	});
+}
