@@ -37,6 +37,12 @@
     border-radius 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* 桌面导航中文标签收紧字距，避免看起来松散 */
+#navbar .dropdown-container > button,
+#navbar .dropdown-container > a {
+    letter-spacing: -0.02em;
+}
+
 /* ============================================
  * 基础导航栏样式
  * 适用: 所有模式，所有设备

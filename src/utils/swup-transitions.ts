@@ -61,6 +61,15 @@ function finishProgressBar(): void {
  * Swup 页面切换编排（从 Layout.astro 迁出）。
  * 注册 link:click / content:replace / visit:start / page:view / visit:end 钩子。
  */
+function syncHomeCompactState(): void {
+	const indicator = document.getElementById("home-compact-indicator");
+	if (indicator?.dataset.compact === "true") {
+		document.documentElement.dataset.homeCompact = "true";
+	} else {
+		delete document.documentElement.dataset.homeCompact;
+	}
+}
+
 function registerSwupHooks(): void {
 	// 非首页全屏模式与 overlay 一致（内容在最上面），首页 hero 结构回顶即可，
 	// 均无需自定义 swup 回顶行为，保留默认滚动到顶部
@@ -102,6 +111,7 @@ function registerSwupHooks(): void {
 		},
 	);
 	window.swup.hooks.on("content:replace", () => {
+		syncHomeCompactState();
 		initializeFloatingPanels();
 
 		// 侧边栏组件可见性由 page:view 统一更新（含 refreshSidebarStickyState 的

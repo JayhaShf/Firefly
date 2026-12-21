@@ -1,5 +1,11 @@
 /* Layout specific styles */
 
+/* 首页文章很少时收紧 hero（由 html[data-home-compact] 驱动，Swup 切页会同步切换） */
+html[data-wallpaper-mode="banner"][data-home-compact="true"],
+html[data-wallpaper-mode="banner"][data-home-compact="true"] body {
+    --banner-height-home: clamp(320px, 50vh, 560px) !important;
+}
+
 /* 移动端无侧边栏布局优化 */
 @media (max-width: 767px) {
     .mobile-no-sidebar {
@@ -24,9 +30,9 @@
 
 /* 移动端横幅优化 - 小屏手机 (320px - 480px) */
 @media (max-width: 480px) {
-    /* Banner wrapper 高度统一 65vh，让主内容区自然覆盖约 10% 横幅 */
+    /* Banner wrapper 高度跟随 --banner-height-home（默认 65vh，少文章首页由布局收紧） */
     #wallpaper-wrapper:not(.mobile-hide-banner) {
-        height: 65vh !important;
+        height: var(--banner-height-home) !important;
         top: 0 !important;
         transform: none !important;
     }
@@ -34,9 +40,9 @@
 
 /* 移动端横幅优化 - 大屏手机 (481px - 640px) */
 @media (min-width: 481px) and (max-width: 640px) {
-    /* Banner wrapper 高度统一 65vh，让主内容区自然覆盖约 10% 横幅 */
+    /* Banner wrapper 高度跟随 --banner-height-home（默认 65vh，少文章首页由布局收紧） */
     #wallpaper-wrapper:not(.mobile-hide-banner) {
-        height: 65vh !important;
+        height: var(--banner-height-home) !important;
         top: 0 !important;
         transform: none !important;
     }
@@ -44,9 +50,9 @@
 
 /* 移动端横幅优化 - 超大屏手机/小平板 (641px - 767px) */
 @media (min-width: 641px) and (max-width: 767px) {
-    /* Banner wrapper 高度统一 65vh，让主内容区自然覆盖约 10% 横幅 */
+    /* Banner wrapper 高度跟随 --banner-height-home（默认 65vh，少文章首页由布局收紧） */
     #wallpaper-wrapper:not(.mobile-hide-banner) {
-        height: 65vh !important;
+        height: var(--banner-height-home) !important;
         top: 0 !important;
         transform: none !important;
     }
@@ -54,12 +60,18 @@
 
 /* 平板设备横幅优化 (768px - 1023px) - Tailwind md 断点 */
 @media (min-width: 768px) and (max-width: 1023px) {
-    /* Banner wrapper 高度统一 65vh，让主内容区自然覆盖约 10% 横幅 */
+    /* Banner wrapper 高度跟随 --banner-height-home（默认 65vh，少文章首页由布局收紧） */
     #wallpaper-wrapper:not(.mobile-hide-banner) {
-        height: 65vh !important;
+        height: var(--banner-height-home) !important;
         top: 0 !important;
         transform: none !important;
     }
+}
+
+/* 首页 hero 壁纸构图：宽屏放大人物并偏右，给左侧标题留出空间；窄屏居中裁切 */
+html[data-wallpaper-mode="banner"] body.is-home #wallpaper-wrapper #banner-images-container img {
+    transform: translateX(16%) scale(1.42);
+    transform-origin: 50% 30%;
 }
 
 /* 桌面端保持居中 (1024px+) - Tailwind lg 断点 */
@@ -75,6 +87,11 @@
     /* 移动端背景图片优化 */
     .slide-item img {
         transition: transform 0.5s ease-out !important;
+    }
+
+    html[data-wallpaper-mode="banner"] body.is-home #wallpaper-wrapper #banner-images-container img {
+        transform: translateX(0) scale(1.12);
+        transform-origin: 50% 32%;
     }
 }
 
@@ -178,7 +195,7 @@
 @media (max-width: 1023px) and (orientation: landscape) {
     #wallpaper-wrapper:not(.mobile-hide-banner) {
         top: 0 !important; /* 横屏模式从顶部开始，避免被导航栏覆盖 */
-        height: 65vh !important;
+        height: var(--banner-height-home) !important;
         transform: none !important; /* 移除桌面端的translateY偏移 */
     }
 }
@@ -214,6 +231,11 @@
         height: 90vh !important;
         transform: none !important;
     }
+}
+
+/* 首页文章较少时（html[data-home-compact]）统一收紧横幅高度，覆盖矮屏/横屏的加高规则 */
+html[data-wallpaper-mode="banner"][data-home-compact="true"] #wallpaper-wrapper {
+    height: var(--banner-height-home) !important;
 }
 
 /* ============================================

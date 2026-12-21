@@ -27,7 +27,7 @@
 	align-items: baseline;
 	gap: 0.3rem;
 	align-self: center;
-	color: var(--primary);
+	color: var(--btn-content);
 	white-space: nowrap;
 }
 
@@ -54,14 +54,11 @@
 	height: 3.5rem;
 	flex: 0 0 3.5rem;
 	place-items: center;
+	border: 1px solid var(--card-border);
 	border-radius: var(--radius-large);
-	background: var(--primary);
-	color: white;
+	background: var(--btn-regular-bg);
+	color: var(--btn-content);
 	font-size: 2.5rem;
-}
-
-:root.dark .page-icon {
-	color: rgb(0 0 0 / 70%);
 }
 
 .page-heading h2 {

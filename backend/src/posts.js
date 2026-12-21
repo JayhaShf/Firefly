@@ -277,6 +277,39 @@ export function listPostSummaries(db) {
 	return db.listPosts().map((row) => rowToPost(row, { includeContent: false }));
 }
 
+const LEGACY_SAMPLE_POST_PATHS = [
+	"code-examples.md",
+	"encrypted-demo.md",
+	"firefly.md",
+	"markdown-extended.md",
+	"markdown-mermaid.md",
+	"markdown-plantuml.md",
+	"markdown-tutorial.md",
+	"video.md",
+	"mdx-example.mdx",
+	"guide/index.md",
+	"guide/firefly-layout-system.md",
+	"guide/firefly-wiki-link.md",
+];
+
+export function pruneLegacySamplePosts(db) {
+	const samplePrefix = "src/content/posts/";
+	let removed = 0;
+	for (const relativePath of LEGACY_SAMPLE_POST_PATHS) {
+		const post = db.getPost(relativePath);
+		if (!post) continue;
+		if (post.category !== "文章示例" && post.category !== "博客指南") {
+			continue;
+		}
+		db.deletePost(relativePath);
+		const fullPath = samplePrefix + relativePath;
+		const outboxRow = db.getOutboxByPath(fullPath);
+		if (outboxRow) db.deleteOutboxRows([outboxRow.id]);
+		removed += 1;
+	}
+	return removed;
+}
+
 export async function seedPosts(db, repoClient) {
 	if (db.getMeta("posts_seeded") === "1") return 0;
 	const files = await repoClient.listPostFiles();

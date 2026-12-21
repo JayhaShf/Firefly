@@ -368,7 +368,7 @@ const seriesData = await getSeriesPosts(entry);
       <!-- title -->
       {
         !usePostCoverOverlay && (
-          <div class="relative onload-animation">
+          <div class="relative onload-animation post-title-heading">
             <div
               data-pagefind-body
               data-pagefind-weight="10"
@@ -376,7 +376,7 @@ const seriesData = await getSeriesPosts(entry);
               class="transition w-full block font-bold mb-3
                         text-3xl md:text-[2.25rem]/[2.75rem]
                         text-black/90 dark:text-white/90
-                        md:before:w-1 before:h-5 before:rounded-md before:bg-(--primary)
+                        md:before:w-1 before:h-5 before:rounded-md before:bg-black/15 dark:before:bg-white/20
                         before:absolute before:top-3 before:-left-4.5"
             >
               {entry.data.title}

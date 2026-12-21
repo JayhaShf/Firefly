@@ -1,13 +1,13 @@
 {
 	"title": "",
-	"content": "欢迎来到我的博客！这是一则示例公告。",
+	"content": "",
 	"icon": "",
 	"type": "info",
 	"closable": true,
 	"link": {
-		"enable": true,
-		"text": "了解更多",
-		"url": "/about/",
+		"enable": false,
+		"text": "",
+		"url": "",
 		"external": false
 	}
 }

@@ -16,6 +16,11 @@ interface Props {
 const { class: className, style, widgetConfig } = Astro.props;
 
 const showTitle = widgetConfig?.showTitle !== false;
+const hasContent = Boolean(
+	(config.content || "").trim() ||
+		(config.title || "").trim() ||
+		(config.link?.enable && config.link?.text?.trim()),
+);
 const typeStyles = {
 	info: "border-sky-400/70",
 	warning: "border-amber-400/80",
@@ -27,7 +32,7 @@ const typeStyle =
 	"border-neutral-300 dark:border-neutral-700";
 ---
 
-<!-- 组件显示现在由sidebarLayoutConfig统一控制，无需检查config.enable -->
+{hasContent && (
 <WidgetLayout
   name={config.title || i18n(I18nKey.announcement)}
   showTitle={showTitle}
@@ -42,7 +47,7 @@ const typeStyle =
       typeStyle,
     ]}>
       {config.icon && (
-        <Icon name={config.icon} class="mt-1 shrink-0 text-base text-(--primary)" />
+        <Icon name={config.icon} class="mt-1 shrink-0 text-base text-(--btn-content)" />
       )}
       <div class="text-neutral-600 dark:text-neutral-300">{config.content}</div>
     </div>
@@ -51,7 +56,7 @@ const typeStyle =
     <div class="flex items-center justify-between gap-3">
       <div>
         {
-          config.link && config.link.enable !== false && (
+          config.link && config.link.enable && config.link.text && (
             <a
               href={config.link.url}
               target={config.link.external ? "_blank" : "_self"}
@@ -78,3 +83,4 @@ const typeStyle =
     </div>
   </div>
 </WidgetLayout>
+)}

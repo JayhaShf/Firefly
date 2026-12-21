@@ -27,7 +27,7 @@ const heading =
 		: `${i18n(I18nKey.home)} · ${page.currentPage}`;
 ---
 
-<MainGridLayout heading={heading}>
+<MainGridLayout heading={heading} postCount={page.total}>
   <PostPage page={page} />
   {
     page.total > page.size && (

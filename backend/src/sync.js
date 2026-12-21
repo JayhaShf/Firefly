@@ -1,4 +1,4 @@
-import { seedPosts } from "./posts.js";
+import { pruneLegacySamplePosts, seedPosts } from "./posts.js";
 import {
 	FOOTER_FILE,
 	JSON_SETTING_FILES,
@@ -21,6 +21,48 @@ function collectWebpUploadPaths(value, result) {
 			collectWebpUploadPaths(item, result);
 		}
 	}
+}
+
+function rewriteLegacyBrandStrings(value) {
+	if (typeof value === "string") {
+		let mapped = value;
+		if (mapped === "assets/images/logo/firefly-light.png") {
+			mapped = "assets/images/logo/chunqiu-light.png";
+		} else if (mapped === "assets/images/logo/firefly-dark.png") {
+			mapped = "assets/images/logo/chunqiu-dark.png";
+		} else {
+			mapped = mapped
+				.replace(
+					/^\/favicon\/(?:favicon-)?(light|dark)-(\d+)\.png$/i,
+					"/favicon/chunqiu-$1-$2.png",
+				)
+				.replace(
+					/^\/favicon\/(?:firefly|favicon)-(\d+)\.png$/i,
+					"/favicon/chunqiu-$1.png",
+				);
+		}
+		return { value: mapped, changed: mapped !== value };
+	}
+	if (Array.isArray(value)) {
+		let changed = false;
+		const items = value.map((item) => {
+			const result = rewriteLegacyBrandStrings(item);
+			if (result.changed) changed = true;
+			return result.value;
+		});
+		return { value: changed ? items : value, changed };
+	}
+	if (value && typeof value === "object") {
+		let changed = false;
+		const output = {};
+		for (const [key, item] of Object.entries(value)) {
+			const result = rewriteLegacyBrandStrings(item);
+			if (result.changed) changed = true;
+			output[key] = result.value;
+		}
+		return { value: changed ? output : value, changed };
+	}
+	return { value, changed: false };
 }
 
 function rewriteLegacyUploadPaths(value, webpByStem) {
@@ -83,6 +125,7 @@ export async function seedFromRepo(db, repoClient) {
 				merged = rewriteLegacyUploadPaths(merged, webpByStem).value;
 			}
 			if (key === "site") {
+				merged = rewriteLegacyBrandStrings(merged).value;
 				if (
 					merged.navbar?.logo &&
 					!merged.navbar.logo.value &&
@@ -91,12 +134,21 @@ export async function seedFromRepo(db, repoClient) {
 					merged.navbar.logo.value = parsed.navbar.logo.value;
 				}
 				if (
+					merged.navbar?.logo &&
+					(!merged.navbar.logo.alt ||
+						merged.navbar.logo.alt === "🍀") &&
+					parsed.navbar?.logo?.alt
+				) {
+					merged.navbar.logo.alt = parsed.navbar.logo.alt;
+				}
+				if (
 					Array.isArray(merged.favicon) &&
 					merged.favicon.every(
 						(item) =>
 							!item.src ||
-							item.src === "/favicon/firefly-32.png" ||
-							item.src === "/favicon/favicon-32.png",
+							/^\/favicon\/(?:firefly|favicon|chunqiu)-32\.png$/i.test(
+								item.src,
+							),
 					) &&
 					Array.isArray(parsed.favicon) &&
 					parsed.favicon.some((item) => item.theme)
@@ -109,6 +161,53 @@ export async function seedFromRepo(db, repoClient) {
 						theme: item.theme ?? "",
 						sizes: item.sizes ?? "",
 					}));
+				}
+			}
+			if (key === "announcement") {
+				if (
+					existing.content ===
+					"欢迎来到我的博客！这是一则示例公告。"
+				) {
+					merged.content = parsed.content;
+					merged.title = parsed.title;
+					merged.icon = parsed.icon;
+					merged.link = parsed.link;
+				}
+			}
+			if (key === "wallpaper") {
+				const mergedHomeText = merged.common?.homeText;
+				const parsedHomeText = parsed.common?.homeText;
+				if (
+					mergedHomeText?.title ===
+					"太阳之所以伟大，是因为连尘埃都能照亮"
+				) {
+					mergedHomeText.title = parsedHomeText?.title;
+				}
+				const legacyWallpaperLinkUrls = new Set([
+					"https://github.com/CuteLeaf/Firefly",
+					"mailto:xiaye@msn.com",
+					"https://blog.cuteleaf.cn/sponsor/",
+				]);
+				if (
+					Array.isArray(mergedHomeText?.links) &&
+					mergedHomeText.links.some((link) =>
+						legacyWallpaperLinkUrls.has(link?.url),
+					)
+				) {
+					mergedHomeText.links = parsedHomeText?.links;
+				}
+				if (
+					merged.common?.dimOpacity === 0.2 &&
+					parsed.common?.dimOpacity === 0.28
+				) {
+					merged.common.dimOpacity = 0.28;
+				}
+				if (
+					(merged.banner?.position === "0% 20%" ||
+						merged.banner?.position === "50% 22%") &&
+					parsed.banner?.position === "50% 0%"
+				) {
+					merged.banner.position = "50% 0%";
 				}
 			}
 			if (JSON.stringify(merged) !== JSON.stringify(existing)) {
@@ -126,6 +225,7 @@ export async function seedFromRepo(db, repoClient) {
 		db.setSetting("footer", footer);
 	}
 	await seedPosts(db, repoClient);
+	pruneLegacySamplePosts(db);
 	return templates;
 }
 

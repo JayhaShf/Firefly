@@ -46,7 +46,7 @@ const {
 
 <style lang="stylus">
 .floating-btn
-    color: var(--primary)
+    color: var(--btn-content)
     font-size: 1.5rem
     font-weight: bold
     width: 3rem
@@ -60,7 +60,7 @@ const {
     border-radius: 1rem
     backdrop-filter: blur(12px)
     background-color: var(--card-bg)
-    border: 1px solid rgba(0, 0, 0, 0.1)
+    border: 1px solid var(--card-border)
     flex-shrink: 0
     overflow: hidden
     
@@ -84,6 +84,7 @@ const {
     &.toggled
         /* 面板展开时的选中态背景 */
         background-color: var(--btn-regular-bg)
+        color: var(--primary)
 
         :global(svg.icon-default)
             display: none
@@ -124,8 +125,8 @@ const {
 /* 暗色主题样式 */
 :global(.dark) .floating-btn
     background-color: var(--card-bg)
-    border: 1px solid rgba(255, 255, 255, 0.15)
-    color: var(--primary, #60a5fa)
+    border: 1px solid var(--card-border)
+    color: var(--btn-content)
 
     &:hover
         background-color: var(--btn-card-bg-hover)

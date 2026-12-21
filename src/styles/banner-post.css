@@ -50,3 +50,11 @@
         font-size: 2.35rem;
     }
 }
+
+/* 桌面端横幅已展示文章标题时，隐藏正文里重复的标题（移动端横幅隐藏，保留正文标题） */
+@media (min-width: 1024px) {
+    html[data-wallpaper-mode="banner"] #post-container .post-title-heading,
+    html[data-wallpaper-mode="fullscreen"][data-fullscreen-layout="classic"] #post-container .post-title-heading {
+        display: none;
+    }
+}

@@ -197,6 +197,9 @@ async function handleStatic(res, pathname) {
 		"/index.html": ["index.html", "text/html; charset=utf-8"],
 		"/app.js": ["app.js", "text/javascript; charset=utf-8"],
 		"/styles.css": ["styles.css", "text/css; charset=utf-8"],
+		"/favicon.png": ["favicon.png", "image/png"],
+		"/brand-logo-light.png": ["brand-logo-light.png", "image/png"],
+		"/brand-logo-dark.png": ["brand-logo-dark.png", "image/png"],
 	};
 	const entry = fileMap[pathname];
 	if (!entry) return false;

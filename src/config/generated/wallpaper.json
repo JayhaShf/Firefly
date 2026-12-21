@@ -2,18 +2,16 @@
 	"mode": "banner",
 	"playerEnable": true,
 	"src": {
-		"desktop": [
-			"/uploads/476189517085-9C5A0D813F889FAB082E6939CBE88A59.webp"
-		],
+		"desktop": ["/uploads/476189517085-9C5A0D813F889FAB082E6939CBE88A59.webp"],
 		"mobile": [],
 		"playerUrl": ""
 	},
 	"common": {
-		"dimOpacity": 0.2,
+		"dimOpacity": 0.28,
 		"playerMode": "random",
 		"homeText": {
 			"enable": true,
-			"title": "太阳之所以伟大，是因为连尘埃都能照亮",
+			"title": "太阳之所以伟大，\n是因为连尘埃都能照亮",
 			"titleSize": "4.5rem",
 			"subtitle": [
 				"In Reddened Chrysalis, I Once Rest",
@@ -35,20 +33,8 @@
 				{
 					"name": "GitHub",
 					"icon": "fa7-brands:github",
-					"url": "https://github.com/CuteLeaf/Firefly",
+					"url": "https://github.com/JayhaShf",
 					"showName": true
-				},
-				{
-					"name": "Email",
-					"icon": "fa7-solid:envelope",
-					"url": "mailto:xiaye@msn.com",
-					"showName": false
-				},
-				{
-					"name": "Sponsor",
-					"icon": "material-symbols:favorite",
-					"url": "https://blog.cuteleaf.cn/sponsor/",
-					"showName": false
 				},
 				{
 					"name": "RSS",
@@ -78,7 +64,7 @@
 		}
 	},
 	"banner": {
-		"position": "0% 20%",
+		"position": "50% 0%",
 		"postInfo": {
 			"mode": "description"
 		},

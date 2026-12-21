@@ -12,7 +12,8 @@
     color: var(--primary);
 }
 .tag-item:active {
-    background: color-mix(in srgb, var(--btn-content) 24%, transparent);
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
 }
 .tag-item .tag-count-badge {
     border-radius: 9999px;
@@ -77,10 +78,11 @@ html[data-tag-style="rectangle"] .tag-item {
 }
 html[data-tag-style="rectangle"] .tag-item:hover {
     background: var(--btn-regular-bg-hover);
-    color: var(--btn-content);
+    color: var(--primary);
 }
 html[data-tag-style="rectangle"] .tag-item:active {
     background: var(--btn-regular-bg-active);
+    color: var(--primary);
 }
 html[data-tag-style="rectangle"].dark .tag-item,
 html[data-tag-style="rectangle"].dark .tag-item:hover {

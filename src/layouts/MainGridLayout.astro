@@ -47,6 +47,7 @@ interface Props {
 		minutes?: number;
 	};
 	heading?: string;
+	postCount?: number;
 }
 
 const backgroundImages = getBackgroundImages();
@@ -66,10 +67,14 @@ const {
 	encrypted = false,
 	bannerPostMeta,
 	heading,
+	postCount,
 } = Astro.props;
 
 const isHomePageCheck = isHomePage(Astro.url.pathname);
 const isPostPage = !!postSlug;
+// 首页文章很少时收紧 hero，让文章列表更早进入首屏
+const compactHomeBanner =
+	isHomePageCheck && typeof postCount === "number" && postCount <= 3;
 const shouldRenderCategoryBar = !!siteConfig.categoryBar;
 const navbarWidthFull = siteConfig.navbar.widthFull ?? false;
 
@@ -93,7 +98,7 @@ const {
 } = sidebar;
 ---
 
-<Layout title={title} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} postSlug={postSlug} postCoverImage={postCoverImage} ogImageWidth={ogImageWidth} ogImageHeight={ogImageHeight} ogImageAlt={ogImageAlt} hasWallpaper={hasWallpaper}>
+<Layout title={title} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} postSlug={postSlug} postCoverImage={postCoverImage} ogImageWidth={ogImageWidth} ogImageHeight={ogImageHeight} ogImageAlt={ogImageAlt} hasWallpaper={hasWallpaper} compactHomeBanner={compactHomeBanner}>
 
 <slot slot="head" name="head" />
 <HeaderTopRow navbarMode={navbarMode} navbarWidthFull={navbarWidthFull} />
@@ -134,6 +139,7 @@ const {
                     class="transition-main"
                     data-current-post-category={postCategory || ""}
                 >
+                <div id="home-compact-indicator" hidden data-compact={compactHomeBanner ? "true" : "false"}></div>
                 {/* 为每个页面提供一个隐藏的h1标题，用于SEO和可访问性 */}
                 <h1 class="sr-only">{heading || title}</h1>
                 <div id="content-wrapper" class="onload-animation transition-leaving">

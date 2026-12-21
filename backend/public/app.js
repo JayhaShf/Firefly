@@ -496,6 +496,9 @@ const state = {
 	postLoading: false,
 	currentPost: null,
 	postDraft: null,
+	postQuery: "",
+	postStatus: "all",
+	postCategory: "all",
 	ui: null,
 };
 
@@ -619,7 +622,7 @@ function updateSyncUI() {
 	} else if (lastSync) {
 		badge.classList.add("ok");
 		syncText.textContent = lastSync.sha
-			? `已同步 ${lastSync.sha.slice(0, 7)}`
+			? `已同步 · ${lastSync.sha.slice(0, 7)}`
 			: "已保存（本地）";
 		badge.title = lastSync.at
 			? `${lastSync.message || ""} · ${new Date(lastSync.at).toLocaleString()}`
@@ -670,9 +673,26 @@ function updateNavCounts() {
 
 function renderLogin(me) {
 	const card = el("div", { class: "login-card" });
+	const brandMark = el(
+		"div",
+		{ class: "login-brand" },
+		el("img", {
+			src: "/brand-logo-light.png",
+			alt: "春丘",
+			class: "login-logo login-logo-light",
+		}),
+		el("img", {
+			src: "/brand-logo-dark.png",
+			alt: "春丘",
+			class: "login-logo login-logo-dark",
+		}),
+	);
 	card.append(
-		el("h1", { text: "Firefly 博客管理后台" }),
-		el("p", { text: "登录后可以管理文章、壁纸、站点配置和媒体文件。" }),
+		brandMark,
+		el("h1", { text: "JayhaShf 管理后台" }),
+		el("p", {
+			text: "Firefly 博客管理后台 · 登录后可以管理文章、壁纸、站点配置和媒体文件。",
+		}),
 	);
 	if (me.oauthConfigured) {
 		card.append(
@@ -946,6 +966,20 @@ function renderAppShell() {
 		text: "立即同步",
 		on: { click: syncNow },
 	});
+	const syncHelpText =
+		"保存后先加入同步列表，点击「立即同步」后才会提交到 GitHub 并重新构建。";
+	const syncHelp = el(
+		"div",
+		{ class: "sync-help-wrap" },
+		el("button", {
+			type: "button",
+			class: "sync-help",
+			text: "?",
+			"aria-label": "同步说明",
+			title: syncHelpText,
+		}),
+		el("div", { class: "sync-help-pop", role: "tooltip", text: syncHelpText }),
+	);
 	const pageTitle = el("h1", { text: "" });
 	const content = el("div", { class: "content" });
 	const topbar = el(
@@ -957,6 +991,7 @@ function renderAppShell() {
 			{ class: "topbar-actions" },
 			syncBadge,
 			syncBtn,
+			syncHelp,
 			el("span", { class: "user-chip", text: `@${state.user.login}` }),
 			el("button", {
 				type: "button",
@@ -972,14 +1007,23 @@ function renderAppShell() {
 		el(
 			"div",
 			{ class: "brand" },
-			el("div", { class: "brand-title", text: "Firefly 管理后台" }),
-			el("div", { class: "brand-sub", text: "壁纸 · 文章 · 配置" }),
+			el(
+				"div",
+				{ class: "brand-mark" },
+				el("img", {
+					src: "/brand-logo-dark.png",
+					alt: "春丘",
+					class: "brand-logo",
+				}),
+			),
+			el(
+				"div",
+				{ class: "brand-copy" },
+				el("div", { class: "brand-title", text: "JayhaShf 管理后台" }),
+				el("div", { class: "brand-sub", text: "Firefly · 内容与配置" }),
+			),
 		),
 		nav,
-		el("div", {
-			class: "sidebar-foot",
-			text: "保存后先加入同步列表，点击右上角「立即同步」后才会提交到 GitHub 并重新构建。",
-		}),
 	);
 	appEl.replaceChildren(
 		el(
@@ -2834,7 +2878,7 @@ function renderSettingsEditor(key) {
 	state.dirty = false;
 	const title = TABS.find((item) => item.id === key)?.label || key;
 	const dirtyBadge = el("span", {
-		class: "badge warn",
+		class: "badge neutral",
 		text: "有未保存修改",
 		hidden: true,
 	});
@@ -2925,7 +2969,7 @@ function renderFooterEditor() {
 	state.settingsDraft.footer = draft.text;
 	state.dirty = false;
 	const dirtyBadge = el("span", {
-		class: "badge warn",
+		class: "badge neutral",
 		text: "有未保存修改",
 		hidden: true,
 	});
@@ -3260,10 +3304,10 @@ function createArticlePreviewView(site, mode) {
 		sheet.classList.toggle("no-cover", !coverSrc);
 		badges.replaceChildren();
 		if (post.draft) {
-			badges.append(el("span", { class: "pv-badge warn", text: "草稿" }));
+			badges.append(el("span", { class: "pv-badge", text: "草稿" }));
 		}
 		if (post.hidden) {
-			badges.append(el("span", { class: "pv-badge", text: "隐藏" }));
+			badges.append(el("span", { class: "pv-badge neutral", text: "隐藏" }));
 		}
 		if (post.pinned) {
 			badges.append(el("span", { class: "pv-badge accent", text: "置顶" }));
@@ -4008,93 +4052,192 @@ function postBadge(text, cls = "") {
 
 function renderPosts() {
 	if (state.postMode) return renderPostEditor();
-	const list = el("div", {});
-	if (!state.posts.length) {
-		list.append(
-			el("div", {
-				class: "empty-state",
-				text: "还没有文章，点击右上角新建一篇吧。",
-			}),
-		);
-	} else {
-		for (const post of state.posts) {
-			const badges = [];
-			if (post.draft) badges.push(postBadge("草稿", "warn"));
-			if (post.hidden) badges.push(postBadge("隐藏", "warn"));
-			if (post.pinned) badges.push(postBadge("置顶", "green"));
-			if (post.category) badges.push(postBadge(post.category));
-			for (const tag of (post.tags || []).slice(0, 3))
-				badges.push(postBadge(`#${tag}`));
-			list.append(
-				el(
-					"div",
-					{ class: "post-item" },
-					el(
-						"div",
-						{},
-						el("div", { class: "post-title", text: post.title || "(无标题)" }),
-						el(
-							"div",
-							{ class: "post-meta" },
-							el("span", { text: post.published || "未设置日期" }),
-							el("span", { text: post.path }),
-							...badges,
-						),
-					),
-					el(
-						"div",
-						{ class: "actions" },
-						el("button", {
-							type: "button",
-							class: "btn small",
-							text: "预览",
-							on: { click: () => previewPostFromList(post.path) },
-						}),
-						el("button", {
-							type: "button",
-							class: "btn small",
-							text: "编辑",
-							on: { click: () => openPostEditor(post.path) },
-						}),
-						el("button", {
-							type: "button",
-							class: "btn small danger",
-							text: "删除",
-							on: { click: () => deletePost(post.path, post.title) },
-						}),
-					),
-				),
-			);
-		}
-	}
-	return el(
-		"div",
-		{ class: "panel" },
-		el(
-			"div",
-			{ class: "panel-header" },
-			el(
-				"div",
-				{},
-				el("h2", { text: "文章" }),
-				el("p", {
-					class: "muted",
-					text: "文章保存为 src/content/posts/ 下的 Markdown，保存后加入同步列表；点击「预览」可先查看文章效果，点击右上角「立即同步」后推送到 GitHub。",
-				}),
-			),
-			el(
-				"div",
-				{ class: "actions" },
-				el("button", {
-					type: "button",
-					class: "btn primary",
-					text: "＋ 新建文章",
-					on: { click: startCreatePost },
-				}),
-			),
+	const panel = el("div", { class: "panel posts-panel" });
+	const listHost = el("div", { class: "post-list-host" });
+	const countNode = el("span", { class: "post-count muted small" });
+	const categories = [
+		...new Set(
+			state.posts.map((post) => (post.category || "").trim()).filter(Boolean),
 		),
-		list,
+	].sort((a, b) => a.localeCompare(b, "zh-CN"));
+
+	const updateList = () => {
+		const query = state.postQuery.trim().toLowerCase();
+		const filtered = state.posts.filter((post) => {
+			if (state.postStatus === "published" && (post.hidden || post.draft)) {
+				return false;
+			}
+			if (state.postStatus === "hidden" && !post.hidden) return false;
+			if (
+				state.postCategory !== "all" &&
+				(post.category || "").trim() !== state.postCategory
+			) {
+				return false;
+			}
+			if (!query) return true;
+			return [
+				post.title || "",
+				post.path || "",
+				post.category || "",
+				...(post.tags || []),
+			]
+				.join(" ")
+				.toLowerCase()
+				.includes(query);
+		});
+		countNode.textContent = `${filtered.length} / ${state.posts.length} 篇`;
+		const list = el("div", { class: "post-list" });
+		if (!state.posts.length) {
+			list.append(
+				el("div", {
+					class: "empty-state",
+					text: "还没有文章，点击右上角新建一篇吧。",
+				}),
+			);
+		} else if (!filtered.length) {
+			list.append(
+				el("div", {
+					class: "empty-state",
+					text: "没有找到匹配的文章，试试调整搜索词或筛选条件。",
+				}),
+			);
+		} else {
+			for (const post of filtered) {
+				const badges = [];
+				if (post.draft) badges.push(postBadge("草稿", "neutral"));
+				if (post.hidden) badges.push(postBadge("隐藏", "neutral"));
+				if (post.pinned) badges.push(postBadge("置顶", "green"));
+				const titleLine = el(
+					"div",
+					{ class: "post-title-line" },
+					el("div", {
+						class: "post-title",
+						text: post.title || "(无标题)",
+					}),
+					...badges,
+				);
+				const meta = el(
+					"div",
+					{ class: "post-meta" },
+					el("span", {
+						class: "post-date",
+						text: post.published || "未设置日期",
+					}),
+					post.category
+						? el("span", {
+								class: "post-category",
+								text: post.category,
+							})
+						: null,
+					...(post.tags || [])
+						.slice(0, 3)
+						.map((tag) => el("span", { class: "post-tag", text: `#${tag}` })),
+				);
+				const main = el(
+					"div",
+					{ class: "post-main" },
+					titleLine,
+					meta,
+					el("div", { class: "post-pathline", text: post.path }),
+				);
+				const actions = el(
+					"div",
+					{ class: "actions post-actions" },
+					el("button", {
+						type: "button",
+						class: "btn small",
+						text: "预览",
+						on: { click: () => previewPostFromList(post.path) },
+					}),
+					el("button", {
+						type: "button",
+						class: "btn small",
+						text: "编辑",
+						on: { click: () => openPostEditor(post.path) },
+					}),
+					el("button", {
+						type: "button",
+						class: "btn small danger",
+						text: "删除",
+						on: { click: () => deletePost(post.path, post.title) },
+					}),
+				);
+				list.append(el("div", { class: "post-item" }, main, actions));
+			}
+		}
+		listHost.replaceChildren(list);
+	};
+
+	const searchInput = el("input", {
+		type: "search",
+		class: "post-search-input",
+		placeholder: "搜索标题、文件名、分类或标签…",
+		value: state.postQuery,
+		"aria-label": "搜索文章",
+	});
+	searchInput.addEventListener("input", () => {
+		state.postQuery = searchInput.value;
+		updateList();
+	});
+
+	const statusButtons = new Map();
+	const statusChips = el("div", { class: "filter-chips" });
+	for (const [value, label] of [
+		["all", "全部"],
+		["published", "已发布"],
+		["hidden", "隐藏"],
+	]) {
+		const button = el("button", {
+			type: "button",
+			class: "filter-chip",
+			text: label,
+		});
+		button.classList.toggle("active", state.postStatus === value);
+		button.addEventListener("click", () => {
+			state.postStatus = value;
+			for (const [key, node] of statusButtons) {
+				node.classList.toggle("active", key === value);
+			}
+			updateList();
+		});
+		statusButtons.set(value, button);
+		statusChips.append(button);
+	}
+
+	const categorySelect = el("select", {
+		class: "post-filter-select",
+		"aria-label": "按分类筛选",
+	});
+	categorySelect.append(el("option", { value: "all", text: "全部分类" }));
+	for (const category of categories) {
+		categorySelect.append(el("option", { value: category, text: category }));
+	}
+	if (!categories.includes(state.postCategory)) {
+		state.postCategory = "all";
+	}
+	categorySelect.value = state.postCategory;
+	categorySelect.addEventListener("change", () => {
+		state.postCategory = categorySelect.value;
+		updateList();
+	});
+
+	const toolbar = el(
+		"div",
+		{ class: "posts-toolbar" },
+		el("div", { class: "post-search" }, searchInput),
+		statusChips,
+		categorySelect,
+		countNode,
+		el("button", {
+			type: "button",
+			class: "btn primary",
+			text: "＋ 新建文章",
+			on: { click: startCreatePost },
+		}),
 	);
+	updateList();
+	panel.append(toolbar, listHost);
+	return panel;
 }
 
 function postField(label, keyLabel, control, hint) {

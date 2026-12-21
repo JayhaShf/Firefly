@@ -99,10 +99,9 @@ const mainItems = [
 		value: buildPlatform,
 	},
 	{
-		icon: "mdi:clover",
+		icon: "material-symbols:info-outline-rounded",
 		label: i18n(I18nKey.siteInfoBlogVersion),
-		value: `Firefly v${blogVersion}`,
-		href: "https://github.com/CuteLeaf/Firefly",
+		value: `v${blogVersion}`,
 	},
 	{
 		icon: "material-symbols:copyright-outline",
@@ -126,8 +125,8 @@ const detailItems: {
 		fullWidth: true,
 	},
 	{
-		icon: "mdi:clover",
-		label: "Firefly",
+		icon: "material-symbols:palette-outline-rounded",
+		label: "主题",
 		value: `v${blogVersion}`,
 	},
 	{
@@ -174,7 +173,7 @@ const detailItems: {
         mainItems.map((item: { icon: string; label: string; value: string; href?: string }) => (
           <div class="flex items-center justify-between px-3 py-2 rounded-lg">
             <div class="flex items-center gap-2.5">
-              <div class="text-(--primary) text-lg">
+              <div class="text-neutral-500 dark:text-neutral-400 text-lg">
                 <Icon name={item.icon} />
               </div>
               <span class="text-neutral-700 dark:text-neutral-300 font-medium text-sm">
@@ -218,7 +217,7 @@ const detailItems: {
                   "flex flex-col items-center gap-1 py-2 px-1 rounded-lg bg-neutral-100/60 dark:bg-neutral-800/50",
                   { "col-span-2": item.fullWidth }
                 ]}>
-                  <div class="text-(--primary) text-lg">
+                  <div class="text-neutral-500 dark:text-neutral-400 text-lg">
                     <Icon name={item.icon} />
                   </div>
                   <span class="text-xs text-neutral-500 dark:text-neutral-400">
@@ -240,7 +239,7 @@ const detailItems: {
         </div>
       </div>
       <button
-        class="site-info-toggle-btn btn-plain rounded-lg w-full h-8 flex items-center justify-center gap-1.5 mt-1 text-(--primary) text-sm cursor-pointer"
+        class="site-info-toggle-btn btn-plain rounded-lg w-full h-8 flex items-center justify-center gap-1.5 mt-1 text-neutral-500 dark:text-neutral-400 text-sm cursor-pointer"
       >
         <Icon
           name="material-symbols:keyboard-arrow-down-rounded"

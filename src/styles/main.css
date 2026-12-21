@@ -250,19 +250,19 @@ html {
 
     /* 开启边框和阴影效果时的样式 */
     .enable-card-border .card-base {
-        @apply transition-all duration-300 border border-(--line-divider) shadow-xs;
+        @apply transition-all duration-300 border border-(--card-border) shadow-xs;
     }
     .enable-card-border .card-base-transparent {
-        @apply transition-all duration-300 border border-(--line-divider) shadow-xs;
+        @apply transition-all duration-300 border border-(--card-border) shadow-xs;
     }
     .enable-card-border .btn-card {
-        @apply transition-all duration-300 border border-(--line-divider) shadow-xs;
+        @apply transition-all duration-300 border border-(--card-border) shadow-xs;
     }
 
     /* 导航栏样式适配 */
     .enable-card-border #navbar > div:not(.absolute) {
         @apply transition-all duration-300 border shadow-xs;
-        border-color: var(--line-divider) !important;
+        border-color: var(--card-border) !important;
     }
 
     /* 壁纸模式切换期间禁止导航栏边框和阴影闪现 */
@@ -426,7 +426,8 @@ html {
     }
     .btn-regular {
         @apply transition-colors duration-150 flex items-center justify-center bg-(--btn-regular-bg) hover:bg-(--btn-regular-bg-hover) active:bg-(--btn-regular-bg-active)
-        text-(--btn-content) dark:text-white/75
+        text-(--btn-content) dark:text-white/75 hover:text-(--primary) dark:hover:text-(--primary)
+        active:text-(--primary) dark:active:text-(--primary)
     }
 
     .link-underline {
