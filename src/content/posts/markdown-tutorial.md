@@ -1,15 +1,21 @@
 ---
 title: Markdown 教程
 published: 1970-01-01
-pinned: false
 description: 一个简明的 Markdown 博客示例。
-tags: [Markdown, 文章示例]
+image: ""
+tags:
+  - Markdown
+  - 文章示例
 category: 文章示例
-licenseName: "未授权"
-author: emn178
-sourceLink: "https://github.com/emn178/markdown"
+pinned: false
+draft: false
+hidden: true
+lang: ""
 slug: markdown-tutorial
-series: "Firefly 功能示例2"
+licenseName: 未授权
+author: emn178
+sourceLink: https://github.com/emn178/markdown
+series: Firefly 功能示例2
 seriesOrder: 1
 ---
 
