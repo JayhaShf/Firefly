@@ -1159,6 +1159,13 @@ input[type="checkbox"] {
 	opacity: 0.75;
 }
 
+.upload-preset {
+	width: auto;
+	max-width: 240px;
+	padding: 6px 8px;
+	font-size: 12px;
+}
+
 .media-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));

@@ -473,6 +473,7 @@ const state = {
 	posts: [],
 	media: [],
 	mediaSubTab: "assets",
+	uploadPreset: "auto",
 	assetGroup: "all",
 	assetTheme: "all",
 	uploadKind: "all",
@@ -1297,6 +1298,209 @@ const EXT_BY_CROP_MIME = {
 const IMAGE_UPLOAD_MAX_DIMENSION = 2000;
 const IMAGE_UPLOAD_QUALITY = 0.86;
 
+const IMAGE_OPTIMIZATION_PROFILES = {
+	generic: {
+		label: "通用图片",
+		format: "webp",
+		maxWidth: 2000,
+		maxHeight: 2000,
+		quality: 0.86,
+	},
+	articleCover: {
+		label: "文章封面",
+		format: "webp",
+		maxWidth: 1600,
+		maxHeight: 1200,
+		quality: 0.84,
+	},
+	articleContent: {
+		label: "文章配图",
+		format: "webp",
+		maxWidth: 1600,
+		maxHeight: 1600,
+		quality: 0.82,
+	},
+	avatar: {
+		label: "头像",
+		format: "webp",
+		maxWidth: 512,
+		maxHeight: 512,
+		quality: 0.82,
+		defaultRatio: 1,
+	},
+	logo: {
+		label: "Logo",
+		format: "webp",
+		maxWidth: 1024,
+		maxHeight: 512,
+		quality: 0.88,
+	},
+	wallpaperDesktop: {
+		label: "桌面壁纸",
+		format: "webp",
+		maxWidth: 2560,
+		maxHeight: 1600,
+		quality: 0.8,
+	},
+	wallpaperMobile: {
+		label: "移动壁纸",
+		format: "webp",
+		maxWidth: 1280,
+		maxHeight: 1920,
+		quality: 0.78,
+	},
+	musicCover: {
+		label: "音乐封面",
+		format: "webp",
+		maxWidth: 512,
+		maxHeight: 512,
+		quality: 0.82,
+		defaultRatio: 1,
+	},
+	sponsorQr: {
+		label: "收款码",
+		format: "png",
+		maxWidth: 640,
+		maxHeight: 640,
+		quality: 1,
+		defaultRatio: 1,
+	},
+	sponsorAvatar: {
+		label: "打赏者头像",
+		format: "webp",
+		maxWidth: 256,
+		maxHeight: 256,
+		quality: 0.8,
+		defaultRatio: 1,
+	},
+	favicon: {
+		label: "站点图标",
+		format: "png",
+		maxWidth: 192,
+		maxHeight: 192,
+		quality: 1,
+		defaultRatio: 1,
+	},
+};
+
+const UPLOAD_PRESET_OPTIONS = [
+	["auto", "自动识别资源类型"],
+	["generic", "通用图片 · 2000px · WebP 86"],
+	["articleContent", "文章配图 · 1600px · WebP 82"],
+	["articleCover", "文章封面 · 1600×1200 · WebP 84"],
+	["avatar", "头像 · 512×512 · WebP 82"],
+	["logo", "Logo · 1024×512 · WebP 88"],
+	["wallpaperDesktop", "桌面壁纸 · 2560×1600 · WebP 80"],
+	["wallpaperMobile", "移动壁纸 · 1280×1920 · WebP 78"],
+	["musicCover", "音乐封面 · 512×512 · WebP 82"],
+	["sponsorQr", "收款码 · 640×640 · PNG"],
+	["favicon", "站点图标 · 192×192 · PNG"],
+];
+
+function faviconTargetSize(value) {
+	const match = /(?:^|[-_])(\d{2,3})(?:x\d+)?(?:\.[a-z0-9]+)?$/i.exec(
+		String(value || ""),
+	);
+	const size = match ? Number(match[1]) : 192;
+	return [16, 32, 48, 64, 96, 120, 128, 152, 167, 180, 192, 256, 512].includes(
+		size,
+	)
+		? size
+		: 192;
+}
+
+function faviconProfileFor(value) {
+	const size = faviconTargetSize(value);
+	return {
+		...IMAGE_OPTIMIZATION_PROFILES.favicon,
+		label: `站点图标 ${size}×${size}`,
+		maxWidth: size,
+		maxHeight: size,
+	};
+}
+
+function resolveOptimizationProfile({
+	keyName = "",
+	path = [],
+	value = "",
+	filename = "",
+} = {}) {
+	const pathKey = Array.isArray(path) ? pathKeyOf(path).toLowerCase() : "";
+	if (pathKey.startsWith("profile.avatar")) {
+		return IMAGE_OPTIMIZATION_PROFILES.avatar;
+	}
+	if (pathKey.startsWith("site.navbar.logo.")) {
+		return IMAGE_OPTIMIZATION_PROFILES.logo;
+	}
+	if (pathKey.startsWith("site.favicon.") && keyName === "src") {
+		return faviconProfileFor(value);
+	}
+	if (pathKey.startsWith("wallpaper.src.desktop")) {
+		return IMAGE_OPTIMIZATION_PROFILES.wallpaperDesktop;
+	}
+	if (pathKey.startsWith("wallpaper.src.mobile")) {
+		return IMAGE_OPTIMIZATION_PROFILES.wallpaperMobile;
+	}
+	if (pathKey.startsWith("sponsor.methods.") && keyName === "qrCode") {
+		return IMAGE_OPTIMIZATION_PROFILES.sponsorQr;
+	}
+	if (
+		pathKey.startsWith("sponsor.sponsors.") &&
+		(keyName === "avatar" || keyName === "image")
+	) {
+		return IMAGE_OPTIMIZATION_PROFILES.sponsorAvatar;
+	}
+	if (pathKey.startsWith("music.") && keyName === "cover") {
+		return IMAGE_OPTIMIZATION_PROFILES.musicCover;
+	}
+	if (pathKey.startsWith("friends.") && /logo|avatar|image/i.test(keyName)) {
+		return IMAGE_OPTIMIZATION_PROFILES.logo;
+	}
+	const hintName = `${filename} ${value}`.toLowerCase();
+	if (/wallpaper|desktop|壁纸/.test(hintName)) {
+		return /mobile|移动/.test(hintName)
+			? IMAGE_OPTIMIZATION_PROFILES.wallpaperMobile
+			: IMAGE_OPTIMIZATION_PROFILES.wallpaperDesktop;
+	}
+	if (/avatar|头像/.test(hintName)) {
+		return IMAGE_OPTIMIZATION_PROFILES.avatar;
+	}
+	if (/logo/.test(hintName)) {
+		return IMAGE_OPTIMIZATION_PROFILES.logo;
+	}
+	if (/favicon|site[-_ ]?icon/.test(hintName)) {
+		return faviconProfileFor(filename || value);
+	}
+	if (/qr|alipay|wechat|sponsor|打赏|收款/.test(hintName)) {
+		return IMAGE_OPTIMIZATION_PROFILES.sponsorQr;
+	}
+	if (/cover|封面/.test(hintName)) {
+		return IMAGE_OPTIMIZATION_PROFILES.articleCover;
+	}
+	return IMAGE_OPTIMIZATION_PROFILES.generic;
+}
+
+function resolveAssetOptimizationProfile(repoPath, filename = "") {
+	const lower = String(repoPath || "").toLowerCase();
+	if (/desktopwallpaper|desktop-wallpaper|wallpaper\/desktop/.test(lower)) {
+		return IMAGE_OPTIMIZATION_PROFILES.wallpaperDesktop;
+	}
+	if (/mobilewallpaper|mobile-wallpaper|wallpaper\/mobile/.test(lower)) {
+		return IMAGE_OPTIMIZATION_PROFILES.wallpaperMobile;
+	}
+	if (/favicon/.test(lower)) return faviconProfileFor(lower);
+	if (/(^|\/)(logo|logos)\//.test(lower) || /logo[._/-]/.test(lower)) {
+		return IMAGE_OPTIMIZATION_PROFILES.logo;
+	}
+	if (/avatar|头像/.test(lower)) return IMAGE_OPTIMIZATION_PROFILES.avatar;
+	if (/sponsor/.test(lower)) return IMAGE_OPTIMIZATION_PROFILES.sponsorQr;
+	if (/gallery/.test(lower)) return IMAGE_OPTIMIZATION_PROFILES.generic;
+	if (/music/.test(lower) && /cover|album|art/.test(lower)) {
+		return IMAGE_OPTIMIZATION_PROFILES.musicCover;
+	}
+	return resolveOptimizationProfile({ filename });
+}
+
 const CROPPABLE_EXTS = new Set([
 	".png",
 	".jpg",
@@ -1431,10 +1635,13 @@ function openCropDialog(file, options = {}) {
 		const outputMime = options.outputMime || "image/png";
 		const outputExt = options.outputExt || ".png";
 		const maxDimension = options.maxDimension || IMAGE_UPLOAD_MAX_DIMENSION;
+		const maxWidth = options.maxWidth || maxDimension;
+		const maxHeight = options.maxHeight || maxDimension;
+		const quality = options.quality ?? IMAGE_UPLOAD_QUALITY;
 		const objectUrl = URL.createObjectURL(file);
 		let finished = false;
 		let drag = null;
-		let activeRatio = null;
+		let activeRatio = options.defaultRatio || null;
 		let image = null;
 		let imgW = 0;
 		let imgH = 0;
@@ -1466,6 +1673,9 @@ function openCropDialog(file, options = {}) {
 			{ class: "crop-ratio" },
 			CROP_RATIOS.map(([value, label]) => el("option", { value, text: label })),
 		);
+		if (options.defaultRatio) {
+			ratioSelect.value = String(options.defaultRatio);
+		}
 		const sizeLabel = el("span", { class: "muted small" });
 		const toolbar = el(
 			"div",
@@ -1482,6 +1692,7 @@ function openCropDialog(file, options = {}) {
 			type: "button",
 			class: "btn",
 			text: "原图上传",
+			title: "跳过裁剪与自动优化，直接上传原文件",
 			disabled: true,
 		});
 		const applyBtn = el("button", {
@@ -1494,9 +1705,19 @@ function openCropDialog(file, options = {}) {
 			class: "crop-loading muted",
 			text: "正在读取图片…",
 		});
-		const titleName = `${file.name}${
-			outputExt !== sourceExt ? ` → 输出 ${outputExt}` : ""
-		}${outputMime === "image/png" ? "" : `（自动压缩，最长边 ${maxDimension}px）`}`;
+		const formatSummary =
+			outputMime === "image/png"
+				? "PNG"
+				: outputMime === "image/webp"
+					? `WebP q${Math.round(quality * 100)}`
+					: `${outputExt.slice(1).toUpperCase()} q${Math.round(quality * 100)}`;
+		const titleName = `${file.name}${outputExt !== sourceExt ? ` → ${outputExt}` : ""}${
+			options.profileLabel
+				? ` · ${options.profileLabel} 优化：${maxWidth}×${maxHeight} · ${formatSummary}`
+				: outputMime === "image/png"
+					? ""
+					: `（自动压缩，最长边 ${maxDimension}px）`
+		}`;
 		dialog.append(
 			el(
 				"div",
@@ -1586,17 +1807,10 @@ function openCropDialog(file, options = {}) {
 		}
 
 		function fitOutputSize(width, height) {
-			const longest = Math.max(width, height);
-			if (longest <= maxDimension) {
-				return {
-					width: Math.max(1, Math.round(width)),
-					height: Math.max(1, Math.round(height)),
-				};
-			}
-			const ratio = maxDimension / longest;
+			const scale = Math.min(1, maxWidth / width, maxHeight / height);
 			return {
-				width: Math.max(1, Math.round(width * ratio)),
-				height: Math.max(1, Math.round(height * ratio)),
+				width: Math.max(1, Math.round(width * scale)),
+				height: Math.max(1, Math.round(height * scale)),
 			};
 		}
 
@@ -1673,7 +1887,7 @@ function openCropDialog(file, options = {}) {
 				const blob = await canvasToBlob(
 					outCanvas,
 					outputMime,
-					outputMime === "image/png" ? undefined : IMAGE_UPLOAD_QUALITY,
+					outputMime === "image/png" ? undefined : quality,
 				);
 				if (!blob) throw new Error("生成裁剪图片失败");
 				let finalExt = outputExt;
@@ -1726,6 +1940,20 @@ function openCropDialog(file, options = {}) {
 			const context = canvas.getContext("2d");
 			context.drawImage(image, 0, 0);
 			crop = { x: 0, y: 0, w: imgW, h: imgH };
+			if (activeRatio && imgW && imgH) {
+				let width = imgW;
+				let height = width / activeRatio;
+				if (height > imgH) {
+					height = imgH;
+					width = height * activeRatio;
+				}
+				crop = {
+					x: (imgW - width) / 2,
+					y: (imgH - height) / 2,
+					w: width,
+					h: height,
+				};
+			}
 			updateBox();
 			loading.remove();
 			stage.hidden = false;
@@ -1745,6 +1973,14 @@ async function prepareUploadFile(file, options = {}) {
 	if (!CROPPABLE_EXTS.has(sourceExt)) return file;
 	const fixedExt = options.fixedExtension || null;
 	if (fixedExt && !CROPPABLE_EXTS.has(fixedExt)) return file;
+	const profile =
+		options.profile ||
+		resolveOptimizationProfile({
+			keyName: options.keyName || "",
+			path: options.path || [],
+			value: options.value || "",
+			filename: file.name,
+		});
 	let outputExt = fixedExt || sourceExt;
 	let outputMime = CROP_MIME_BY_EXT[outputExt];
 	if (!outputMime) {
@@ -1752,8 +1988,12 @@ async function prepareUploadFile(file, options = {}) {
 		outputMime = "image/png";
 		outputExt = ".png";
 	}
+	const preferredFormat = fixedExt ? null : profile.format || "webp";
 	if (!fixedExt) {
-		if (sourceExt === ".avif") {
+		if (preferredFormat === "png") {
+			outputMime = "image/png";
+			outputExt = ".png";
+		} else if (sourceExt === ".avif" && preferredFormat !== "avif") {
 			const avifSupported = await canEncodeImageMime("image/avif");
 			if (!avifSupported) {
 				if (await canEncodeImageMime("image/webp")) {
@@ -1764,7 +2004,7 @@ async function prepareUploadFile(file, options = {}) {
 					outputExt = ".png";
 				}
 			}
-		} else if (outputMime !== "image/webp") {
+		} else if (preferredFormat !== "avif" && outputMime !== "image/webp") {
 			if (await canEncodeImageMime("image/webp")) {
 				outputMime = "image/webp";
 				outputExt = ".webp";
@@ -1778,7 +2018,10 @@ async function prepareUploadFile(file, options = {}) {
 				toast("当前浏览器无法重新编码 .avif，将直接上传原图", "warn", 4500);
 				return file;
 			}
-			if (await canEncodeImageMime("image/webp")) {
+			if (preferredFormat === "png") {
+				outputMime = "image/png";
+				outputExt = ".png";
+			} else if (await canEncodeImageMime("image/webp")) {
 				outputMime = "image/webp";
 				outputExt = ".webp";
 			} else {
@@ -1791,7 +2034,11 @@ async function prepareUploadFile(file, options = {}) {
 		fixedExtension: fixedExt,
 		outputMime,
 		outputExt,
-		maxDimension: options.maxDimension,
+		maxWidth: profile.maxWidth,
+		maxHeight: profile.maxHeight,
+		quality: profile.quality,
+		defaultRatio: profile.defaultRatio,
+		profileLabel: profile.label,
 		title: options.title,
 		hint: options.hint,
 	});
@@ -1850,15 +2097,28 @@ function createImageStringControl(value, setValue, options = {}) {
 		if (!file) return;
 		uploadBtn.disabled = true;
 		try {
-			const prepared = await prepareUploadFile(file);
+			const profile =
+				options.optimizeProfile ||
+				resolveOptimizationProfile({
+					keyName: options.keyName || "",
+					path: options.path || [],
+					value: value || input.value || "",
+					filename: file.name,
+				});
+			const prepared = await prepareUploadFile(file, {
+				profile,
+				title: options.title || "裁剪图片",
+			});
 			if (!prepared) return;
 			const media = await uploadLocalFile(prepared, { silentSuccess: true });
 			input.value = `/uploads/${media.filename}`;
 			setValue(input.value);
 			updatePreview(input.value);
+			const optimizationNote =
+				prepared !== file ? `${profile.label}已自动优化` : "已保留原文件/原图";
 			toast(
 				options.uploadHint ||
-					"图片已上传并填入路径（已加入同步列表），请点击「保存」后生效",
+					`图片已上传并填入路径（${optimizationNote}，已加入同步列表），请点击「保存」后生效`,
 				"warn",
 				5200,
 			);
@@ -1923,7 +2183,11 @@ function renderPrimitiveControl(value, path, setValue) {
 			return select;
 		}
 		if (isUploadField(keyName, path)) {
-			const { container } = createImageStringControl(value, setValue);
+			const { container } = createImageStringControl(value, setValue, {
+				keyName,
+				path,
+				value,
+			});
 			return container;
 		}
 		const multiline =
@@ -3650,7 +3914,9 @@ function renderPostEditor() {
 			refreshLivePreviewMeta();
 		},
 		{
-			uploadHint: "封面图已上传（已加入同步列表），请点击「保存文章」后生效",
+			optimizeProfile: IMAGE_OPTIMIZATION_PROFILES.articleCover,
+			uploadHint:
+				"封面图已上传（文章封面已自动优化，已加入同步列表），请点击「保存文章」后生效",
 		},
 	);
 	const pinnedCheck = el("input", {
@@ -3713,7 +3979,10 @@ function renderPostEditor() {
 		const initialEnd = range?.end ?? contentArea.selectionEnd ?? initialStart;
 		insertImageBtn.disabled = true;
 		try {
-			const prepared = await prepareUploadFile(file);
+			const prepared = await prepareUploadFile(file, {
+				profile: IMAGE_OPTIMIZATION_PROFILES.articleContent,
+				title: "插入正文图片",
+			});
 			if (!prepared) return;
 			const media = await uploadLocalFile(prepared, { silentSuccess: true });
 			const alt = prepared.name.replace(/\.[^.]+$/, "");
@@ -3724,7 +3993,11 @@ function renderPostEditor() {
 			const next =
 				draft.content.slice(0, start) + snippet + draft.content.slice(end);
 			commitEditorContent(next, start + snippet.length);
-			toast("图片已上传并插入正文，保存文章后一起进入同步列表", "warn", 4500);
+			toast(
+				"图片已按文章配图规格优化并插入正文，保存文章后一起进入同步列表",
+				"warn",
+				4500,
+			);
 		} catch (error) {
 			toast(error.message, "error", 5500);
 		} finally {
@@ -4818,6 +5091,7 @@ function renderAssetsGrid() {
 				}
 				const prepared = await prepareUploadFile(file, {
 					fixedExtension: targetExt,
+					profile: resolveAssetOptimizationProfile(asset.path, file.name),
 					title: `替换 ${asset.name}`,
 				});
 				if (!prepared) return;
@@ -4904,6 +5178,25 @@ function renderMedia() {
 		hidden: true,
 		multiple: true,
 	});
+	const presetSelect = el(
+		"select",
+		{
+			class: "upload-preset",
+			title: "上传图片自动优化预设",
+			on: {
+				change: (event) => {
+					state.uploadPreset = event.target.value || "auto";
+				},
+			},
+		},
+		UPLOAD_PRESET_OPTIONS.map(([value, label]) =>
+			el("option", {
+				value,
+				selected: value === state.uploadPreset,
+				text: label,
+			}),
+		),
+	);
 	const uploadBtn = el("button", {
 		type: "button",
 		class: "btn primary",
@@ -4918,7 +5211,15 @@ function renderMedia() {
 		try {
 			for (const file of files) {
 				try {
-					const prepared = await prepareUploadFile(file);
+					const profile =
+						state.uploadPreset === "auto"
+							? resolveOptimizationProfile({ filename: file.name })
+							: IMAGE_OPTIMIZATION_PROFILES[state.uploadPreset] ||
+								IMAGE_OPTIMIZATION_PROFILES.generic;
+					const prepared = await prepareUploadFile(file, {
+						profile,
+						title: `上传 ${file.name}`,
+					});
 					if (!prepared) continue;
 					await uploadLocalFile(prepared, { silentSuccess: true });
 					succeeded += 1;
@@ -4932,7 +5233,11 @@ function renderMedia() {
 			if (succeeded) {
 				state.mediaSubTab = "uploads";
 				state.uploadKind = "all";
-				toast(`已上传 ${succeeded} 个文件，已加入同步列表`, "ok", 3200);
+				toast(
+					`已按优化预设上传 ${succeeded} 个文件，已加入同步列表`,
+					"ok",
+					3200,
+				);
 				renderContent();
 			}
 		}
@@ -5009,10 +5314,10 @@ function renderMedia() {
 				el("h2", { text: "媒体库" }),
 				el("p", {
 					class: "muted",
-					text: "按资源类型与亮色/深色模式分类筛选、预览、替换和删除站点资源；亮暗模式使用不同文件时会显示模式标签，替换/删除只影响当前文件。上传图片前会打开手动裁剪窗口（GIF/SVG/ICO 保留原图）。新文件保存在 public/uploads/，保存后加入同步列表，点击右上角「立即同步」后提交到 GitHub。",
+					text: "按资源类型与亮色/深色模式分类筛选、预览、替换和删除站点资源；上传图片会自动按用途优化（头像方形 512、Logo 1024×512、桌面壁纸 2560×1600、移动壁纸 1280×1920、文章配图 1600、收款码 PNG 等），可在上传按钮左侧选择预设或自动识别；GIF/SVG/ICO 保留原图。新文件保存在 public/uploads/，保存后加入同步列表。",
 				}),
 			),
-			el("div", { class: "actions" }, uploadInput, uploadBtn),
+			el("div", { class: "actions" }, presetSelect, uploadInput, uploadBtn),
 		),
 		subTabs,
 		body,
