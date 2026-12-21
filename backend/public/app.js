@@ -1294,6 +1294,9 @@ const EXT_BY_CROP_MIME = {
 	"image/avif": ".avif",
 };
 
+const IMAGE_UPLOAD_MAX_DIMENSION = 2000;
+const IMAGE_UPLOAD_QUALITY = 0.86;
+
 const CROPPABLE_EXTS = new Set([
 	".png",
 	".jpg",
@@ -1427,6 +1430,7 @@ function openCropDialog(file, options = {}) {
 		const fixedExt = options.fixedExtension || null;
 		const outputMime = options.outputMime || "image/png";
 		const outputExt = options.outputExt || ".png";
+		const maxDimension = options.maxDimension || IMAGE_UPLOAD_MAX_DIMENSION;
 		const objectUrl = URL.createObjectURL(file);
 		let finished = false;
 		let drag = null;
@@ -1492,7 +1496,7 @@ function openCropDialog(file, options = {}) {
 		});
 		const titleName = `${file.name}${
 			outputExt !== sourceExt ? ` → 输出 ${outputExt}` : ""
-		}`;
+		}${outputMime === "image/png" ? "" : `（自动压缩，最长边 ${maxDimension}px）`}`;
 		dialog.append(
 			el(
 				"div",
@@ -1581,13 +1585,29 @@ function openCropDialog(file, options = {}) {
 			else resolve(value);
 		}
 
+		function fitOutputSize(width, height) {
+			const longest = Math.max(width, height);
+			if (longest <= maxDimension) {
+				return {
+					width: Math.max(1, Math.round(width)),
+					height: Math.max(1, Math.round(height)),
+				};
+			}
+			const ratio = maxDimension / longest;
+			return {
+				width: Math.max(1, Math.round(width * ratio)),
+				height: Math.max(1, Math.round(height * ratio)),
+			};
+		}
+
 		function updateBox() {
 			if (!crop) return;
 			cropBox.style.left = `${crop.x * viewScale}px`;
 			cropBox.style.top = `${crop.y * viewScale}px`;
 			cropBox.style.width = `${crop.w * viewScale}px`;
 			cropBox.style.height = `${crop.h * viewScale}px`;
-			sizeLabel.textContent = `输出 ${Math.max(1, Math.round(crop.w))} × ${Math.max(1, Math.round(crop.h))} px`;
+			const outputSize = fitOutputSize(crop.w, crop.h);
+			sizeLabel.textContent = `输出 ${outputSize.width} × ${outputSize.height} px`;
 		}
 
 		cropBox.addEventListener("pointerdown", onPointerDown);
@@ -1630,19 +1650,30 @@ function openCropDialog(file, options = {}) {
 				const sy = clampNumber(Math.round(crop.y), 0, imgH - 1);
 				const sw = Math.max(1, Math.min(Math.round(crop.w), imgW - sx));
 				const sh = Math.max(1, Math.min(Math.round(crop.h), imgH - sy));
+				const outputSize = fitOutputSize(sw, sh);
 				const outCanvas = document.createElement("canvas");
-				outCanvas.width = sw;
-				outCanvas.height = sh;
+				outCanvas.width = outputSize.width;
+				outCanvas.height = outputSize.height;
 				const context = outCanvas.getContext("2d");
 				if (outputMime === "image/jpeg") {
 					context.fillStyle = "#ffffff";
-					context.fillRect(0, 0, sw, sh);
+					context.fillRect(0, 0, outputSize.width, outputSize.height);
 				}
-				context.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+				context.drawImage(
+					image,
+					sx,
+					sy,
+					sw,
+					sh,
+					0,
+					0,
+					outputSize.width,
+					outputSize.height,
+				);
 				const blob = await canvasToBlob(
 					outCanvas,
 					outputMime,
-					outputMime === "image/png" ? undefined : 0.92,
+					outputMime === "image/png" ? undefined : IMAGE_UPLOAD_QUALITY,
 				);
 				if (!blob) throw new Error("生成裁剪图片失败");
 				let finalExt = outputExt;
@@ -1721,6 +1752,25 @@ async function prepareUploadFile(file, options = {}) {
 		outputMime = "image/png";
 		outputExt = ".png";
 	}
+	if (!fixedExt) {
+		if (sourceExt === ".avif") {
+			const avifSupported = await canEncodeImageMime("image/avif");
+			if (!avifSupported) {
+				if (await canEncodeImageMime("image/webp")) {
+					outputMime = "image/webp";
+					outputExt = ".webp";
+				} else {
+					outputMime = "image/png";
+					outputExt = ".png";
+				}
+			}
+		} else if (outputMime !== "image/webp") {
+			if (await canEncodeImageMime("image/webp")) {
+				outputMime = "image/webp";
+				outputExt = ".webp";
+			}
+		}
+	}
 	if (outputMime === "image/avif") {
 		const supported = await canEncodeImageMime("image/avif");
 		if (!supported) {
@@ -1728,14 +1778,20 @@ async function prepareUploadFile(file, options = {}) {
 				toast("当前浏览器无法重新编码 .avif，将直接上传原图", "warn", 4500);
 				return file;
 			}
-			outputMime = "image/png";
-			outputExt = ".png";
+			if (await canEncodeImageMime("image/webp")) {
+				outputMime = "image/webp";
+				outputExt = ".webp";
+			} else {
+				outputMime = "image/png";
+				outputExt = ".png";
+			}
 		}
 	}
 	const result = await openCropDialog(file, {
 		fixedExtension: fixedExt,
 		outputMime,
 		outputExt,
+		maxDimension: options.maxDimension,
 		title: options.title,
 		hint: options.hint,
 	});

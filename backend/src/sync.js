@@ -6,6 +6,53 @@ import {
 	serializeSetting,
 } from "./settings.js";
 
+function collectWebpUploadPaths(value, result) {
+	if (typeof value === "string") {
+		const match = /^\/uploads\/([^/]+)\.webp$/i.exec(value);
+		if (match) result.set(match[1].toLowerCase(), value);
+		return;
+	}
+	if (Array.isArray(value)) {
+		for (const item of value) collectWebpUploadPaths(item, result);
+		return;
+	}
+	if (value && typeof value === "object") {
+		for (const item of Object.values(value)) {
+			collectWebpUploadPaths(item, result);
+		}
+	}
+}
+
+function rewriteLegacyUploadPaths(value, webpByStem) {
+	if (typeof value === "string") {
+		const match = /^\/uploads\/([^/]+)\.(?:png|jpe?g)$/i.exec(value);
+		const replacement = match ? webpByStem.get(match[1].toLowerCase()) : null;
+		return replacement
+			? { value: replacement, changed: true }
+			: { value, changed: false };
+	}
+	if (Array.isArray(value)) {
+		let changed = false;
+		const items = value.map((item) => {
+			const result = rewriteLegacyUploadPaths(item, webpByStem);
+			if (result.changed) changed = true;
+			return result.value;
+		});
+		return { value: changed ? items : value, changed };
+	}
+	if (value && typeof value === "object") {
+		let changed = false;
+		const output = {};
+		for (const [key, item] of Object.entries(value)) {
+			const result = rewriteLegacyUploadPaths(item, webpByStem);
+			if (result.changed) changed = true;
+			output[key] = result.value;
+		}
+		return { value: changed ? output : value, changed };
+	}
+	return { value, changed: false };
+}
+
 export async function seedFromRepo(db, repoClient) {
 	const templates = {};
 	for (const [key, filePath] of Object.entries(JSON_SETTING_FILES)) {
@@ -29,7 +76,12 @@ export async function seedFromRepo(db, repoClient) {
 		}
 		try {
 			const existing = JSON.parse(stored);
-			const merged = mergeSettingDefaults(parsed, existing);
+			let merged = mergeSettingDefaults(parsed, existing);
+			const webpByStem = new Map();
+			collectWebpUploadPaths(parsed, webpByStem);
+			if (webpByStem.size) {
+				merged = rewriteLegacyUploadPaths(merged, webpByStem).value;
+			}
 			if (key === "site") {
 				if (
 					merged.navbar?.logo &&
