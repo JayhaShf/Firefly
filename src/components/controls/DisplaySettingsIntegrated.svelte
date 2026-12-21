@@ -8,6 +8,7 @@ import {
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import {
+	clearHueManualOverride,
 	getDefaultBannerCarouselEnabled,
 	getDefaultBannerTitleEnabled,
 	getDefaultCardBorderEnabled,
@@ -33,6 +34,7 @@ import {
 	getStoredSakuraEnabled,
 	getStoredWallpaperMode,
 	getStoredWavesEnabled,
+	markHueManualOverride,
 	setBannerCarouselEnabled,
 	setBannerTitleEnabled,
 	setCardBorderEnabled,
@@ -55,6 +57,7 @@ import {
 	siteConfig,
 } from "@/config";
 import type { FullscreenWallpaperLayout, WALLPAPER_MODE } from "@/types/config";
+import { applyBackgroundHue } from "@/utils/background-hue-utils";
 
 type OverlaySliderItem = {
 	key: "opacity" | "blur" | "cardOpacity";
@@ -72,7 +75,7 @@ type OverlaySliderItem = {
 type TabKey = "appearance" | "wallpaper" | "effects";
 
 let hue = $state(getHue());
-const defaultHue = getDefaultHue();
+let defaultHue = $state(getDefaultHue());
 let wallpaperMode: WALLPAPER_MODE = $state(backgroundWallpaper.mode);
 const defaultWallpaperMode = backgroundWallpaper.mode;
 let fullscreenLayout: FullscreenWallpaperLayout = $state(
@@ -319,9 +322,31 @@ let hasVisibleOverlaySlider = $derived(
 	overlaySliderItems.some((item) => item.enabled),
 );
 
+onMount(() => {
+	const handleBackgroundHue = (event: Event) => {
+		const detail = (event as CustomEvent<{ hue: number }>).detail;
+		if (!detail || !Number.isFinite(detail.hue)) return;
+		defaultHue = detail.hue;
+		try {
+			if (window.localStorage.getItem("hueManual") !== "1") {
+				hue = detail.hue;
+			}
+		} catch {
+			hue = detail.hue;
+		}
+	};
+	window.addEventListener("backgroundHueChange", handleBackgroundHue);
+	return () =>
+		window.removeEventListener("backgroundHueChange", handleBackgroundHue);
+});
+
 function resetHue() {
+	clearHueManualOverride();
 	hue = getDefaultHue();
 	requestAnimationFrame(refreshAllRangeProgress);
+	requestAnimationFrame(() => {
+		void applyBackgroundHue({ force: true });
+	});
 }
 
 function resetWallpaperMode() {
@@ -702,7 +727,8 @@ $effect(() => {
 			</div>
 			<div class="hue-slider-shell w-full h-6 px-1 bg-[oklch(0.80_0.10_0)] dark:bg-[oklch(0.70_0.10_0)] rounded-md select-none">
 				<input aria-label={i18n(I18nKey.themeColor)} type="range" min="0" max="360" bind:value={hue}
-					   class="slider" id="colorSlider" step="5" style="width: 100%">
+					   class="slider" id="colorSlider" step="5" style="width: 100%"
+					   oninput={() => markHueManualOverride()}>
 			</div>
 		</div>
 		{/if}

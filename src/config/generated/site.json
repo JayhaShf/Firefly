@@ -13,6 +13,7 @@
 	"siteStartDate": "2026-12-20",
 	"themeColor": {
 		"hue": 165,
+		"autoHue": true,
 		"defaultMode": "system"
 	},
 	"favicon": [

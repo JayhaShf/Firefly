@@ -73,6 +73,20 @@ export function getHue(): number {
 	return stored ? Number.parseInt(stored, 10) : getDefaultHue();
 }
 
+export function markHueManualOverride(): void {
+	if (typeof window === "undefined" || !window.localStorage) {
+		return;
+	}
+	localStorage.setItem("hueManual", "1");
+}
+
+export function clearHueManualOverride(): void {
+	if (typeof window === "undefined" || !window.localStorage) {
+		return;
+	}
+	localStorage.removeItem("hueManual");
+}
+
 export function setHue(hue: number): void {
 	// 先检查是否在浏览器环境
 	if (

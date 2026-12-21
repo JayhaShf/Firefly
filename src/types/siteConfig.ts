@@ -40,6 +40,7 @@ export type SiteConfig = {
 
 	themeColor: {
 		hue: number;
+		autoHue?: boolean; // 是否根据背景壁纸主色自动设置色相（默认开启）
 		defaultMode?: LIGHT_DARK_MODE; // 默认模式：浅色、深色或跟随系统
 	};
 

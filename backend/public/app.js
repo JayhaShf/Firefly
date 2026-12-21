@@ -231,6 +231,7 @@ const PATH_LABELS = {
 	"site.navbar.logo.valueDark": "深色模式 Logo（valueDark）",
 	"site.navbar.logo.alt": "Logo 替代文本",
 	"site.themeColor.hue": "主题色相 (0-360)",
+	"site.themeColor.autoHue": "根据背景自动设置主题色相",
 	"site.post.rehypeCallouts.theme": "提示框主题",
 	"site.bangumi.subjectBaseUrl": "番组条目详情基础 URL",
 	"site.vndb.vnBaseUrl": "VNDB 条目详情基础 URL",
@@ -242,6 +243,10 @@ const PATH_LABELS = {
 };
 
 const FIELD_HINTS = {
+	"site.themeColor.hue":
+		"可拖动 RGB 调色盘、取色器或滑块调整色相；关闭自动取色后使用此值",
+	"site.themeColor.autoHue":
+		"开启后前台与后台都会从当前壁纸提取主色并自动更新主题色相；关闭后使用下方手动色相",
 	"site.lang": "部署环境变量 PUBLIC_SITE_LANG 可覆盖此项",
 	"site.navbar.logo.value":
 		"亮色模式使用的 Logo；深色模式可在 valueDark 单独设置，两者可使用不同文件",
@@ -713,9 +718,166 @@ function renderLogin(me) {
 	);
 }
 
+const ADMIN_HUE_BINS = 36;
+const adminAutoHueCache = new Map();
+const adminAutoHuePending = new Map();
+
+function adminDominantHueFromPixels(data) {
+	const bins = new Float64Array(ADMIN_HUE_BINS);
+	let totalWeight = 0;
+	for (let i = 0; i < data.length; i += 4) {
+		const alpha = data[i + 3] / 255;
+		if (alpha < 0.5) continue;
+		const r = data[i] / 255;
+		const g = data[i + 1] / 255;
+		const b = data[i + 2] / 255;
+		const max = Math.max(r, g, b);
+		const min = Math.min(r, g, b);
+		const delta = max - min;
+		if (delta < 0.06) continue;
+		const lightness = (max + min) / 2;
+		if (lightness < 0.08 || lightness > 0.92) continue;
+		const saturation = delta / (1 - Math.abs(2 * lightness - 1) || 1);
+		if (saturation < 0.12) continue;
+		let hue;
+		if (max === r) {
+			hue = ((g - b) / delta) % 6;
+		} else if (max === g) {
+			hue = (b - r) / delta + 2;
+		} else {
+			hue = (r - g) / delta + 4;
+		}
+		hue = (hue * 60 + 360) % 360;
+		const weight =
+			saturation *
+			(0.35 + saturation) *
+			(1 - Math.min(0.75, Math.abs(lightness - 0.55)));
+		const bin = Math.floor(hue / 10) % ADMIN_HUE_BINS;
+		bins[bin] += weight;
+		totalWeight += weight;
+	}
+	if (totalWeight <= 0.05) return null;
+	let bestBin = 0;
+	for (let i = 1; i < ADMIN_HUE_BINS; i++) {
+		if (bins[i] > bins[bestBin]) bestBin = i;
+	}
+	let sinSum = 0;
+	let cosSum = 0;
+	for (let offset = -2; offset <= 2; offset++) {
+		const bin = (bestBin + offset + ADMIN_HUE_BINS) % ADMIN_HUE_BINS;
+		const weight = bins[bin];
+		if (weight <= 0) continue;
+		const angle = (((bin + 0.5) * 10) / 180) * Math.PI;
+		sinSum += Math.sin(angle) * weight;
+		cosSum += Math.cos(angle) * weight;
+	}
+	if (sinSum === 0 && cosSum === 0) return null;
+	return (
+		Math.round(((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360) % 360
+	);
+}
+
+function adminExtractHueFromImage(image) {
+	if (!image.naturalWidth || !image.naturalHeight) return null;
+	const size = 48;
+	const canvas = document.createElement("canvas");
+	canvas.width = size;
+	canvas.height = size;
+	const context = canvas.getContext("2d", { willReadFrequently: true });
+	if (!context) return null;
+	context.drawImage(image, 0, 0, size, size);
+	return adminDominantHueFromPixels(
+		context.getImageData(0, 0, size, size).data,
+	);
+}
+
+function computeAdminImageHue(src) {
+	if (adminAutoHuePending.has(src)) {
+		return adminAutoHuePending.get(src);
+	}
+	const promise = new Promise((resolve) => {
+		const image = new Image();
+		if (/^https?:\/\//i.test(src) && !src.startsWith(window.location.origin)) {
+			image.crossOrigin = "anonymous";
+		}
+		let settled = false;
+		let timer = 0;
+		const finish = (hue) => {
+			if (settled) return;
+			settled = true;
+			if (timer) window.clearTimeout(timer);
+			adminAutoHuePending.delete(src);
+			adminAutoHueCache.set(src, hue);
+			resolve(hue);
+		};
+		timer = window.setTimeout(() => finish(null), 6000);
+		image.onload = () => {
+			try {
+				finish(adminExtractHueFromImage(image));
+			} catch {
+				finish(null);
+			}
+		};
+		image.onerror = () => finish(null);
+		image.src = src;
+	});
+	adminAutoHuePending.set(src, promise);
+	return promise;
+}
+
+function adminActiveThemeSettings() {
+	const site =
+		state.tab === "site" && state.settingsDraft.site
+			? state.settingsDraft.site
+			: state.settings?.site || {};
+	const wallpaper =
+		state.tab === "wallpaper" && state.settingsDraft.wallpaper
+			? state.settingsDraft.wallpaper
+			: state.settings?.wallpaper || {};
+	return { site, wallpaper };
+}
+
+function adminWallpaperPreviewSource(wallpaper) {
+	if (!wallpaper || wallpaper.mode === "none") return null;
+	const src = wallpaper.src;
+	const groups = [];
+	if (typeof src === "string" || Array.isArray(src)) {
+		groups.push(src);
+	} else if (src && typeof src === "object") {
+		groups.push(src.desktop, src.mobile);
+	}
+	for (const group of groups) {
+		const items = Array.isArray(group) ? group : [group];
+		for (const item of items) {
+			if (typeof item !== "string" || !item) continue;
+			const mapped =
+				previewSrc(item) || (/^https?:\/\//i.test(item) ? item : null);
+			if (mapped) return { key: item, src: mapped };
+		}
+	}
+	return null;
+}
+
+function applyAdminAutoHueResult(sourceSrc, hue) {
+	const active = adminActiveThemeSettings();
+	if (active.site?.themeColor?.autoHue !== false) {
+		const activeSource = adminWallpaperPreviewSource(active.wallpaper);
+		if (activeSource?.src === sourceSrc) applyAdminTheme();
+	}
+	for (const surface of document.querySelectorAll(".preview-surface")) {
+		if (
+			surface.dataset.autoHue !== "0" &&
+			surface.dataset.hueSource === sourceSrc
+		) {
+			surface.style.setProperty("--theme-hue", String(hue));
+		}
+	}
+}
+
 function applyAdminTheme() {
-	const themeColor = state.settings?.site?.themeColor || {};
-	const hue = Number(themeColor.hue);
+	const { site, wallpaper } = adminActiveThemeSettings();
+	const themeColor = site?.themeColor || {};
+	const hue = previewHue(site, wallpaper);
 	const root = document.documentElement;
 	root.style.setProperty(
 		"--theme-hue",
@@ -2135,10 +2297,221 @@ function createImageStringControl(value, setValue, options = {}) {
 	return { container, updatePreview };
 }
 
+function hueToRgbChannels(hue) {
+	const normalized = (((hue % 360) + 360) % 360) / 60;
+	const saturation = 0.78;
+	const value = 0.86;
+	const chroma = value * saturation;
+	const x = chroma * (1 - Math.abs((normalized % 2) - 1));
+	const m = value - chroma;
+	let r = 0;
+	let g = 0;
+	let b = 0;
+	if (normalized < 1) {
+		r = chroma;
+		g = x;
+	} else if (normalized < 2) {
+		r = x;
+		g = chroma;
+	} else if (normalized < 3) {
+		g = chroma;
+		b = x;
+	} else if (normalized < 4) {
+		g = x;
+		b = chroma;
+	} else if (normalized < 5) {
+		r = x;
+		b = chroma;
+	} else {
+		r = chroma;
+		b = x;
+	}
+	return [
+		Math.round((r + m) * 255),
+		Math.round((g + m) * 255),
+		Math.round((b + m) * 255),
+	];
+}
+
+function rgbChannelsToHue(red, green, blue) {
+	const r = red / 255;
+	const g = green / 255;
+	const b = blue / 255;
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const delta = max - min;
+	if (delta < 0.001) return null;
+	let hue;
+	if (max === r) {
+		hue = ((g - b) / delta) % 6;
+	} else if (max === g) {
+		hue = (b - r) / delta + 2;
+	} else {
+		hue = (r - g) / delta + 4;
+	}
+	return Math.round((((hue * 60 + 360) % 360) + 360) % 360);
+}
+
+function rgbChannelsToHex(rgb) {
+	return `#${rgb
+		.map((value) =>
+			Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0"),
+		)
+		.join("")}`;
+}
+
+function hexToRgbChannels(hex) {
+	const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+	if (!match) return null;
+	const value = match[1];
+	return [
+		Number.parseInt(value.slice(0, 2), 16),
+		Number.parseInt(value.slice(2, 4), 16),
+		Number.parseInt(value.slice(4, 6), 16),
+	];
+}
+
+function createHueColorPicker(initialValue, setValue) {
+	let hue = Number(initialValue);
+	if (!Number.isFinite(hue)) hue = 165;
+	hue = Math.max(0, Math.min(360, Math.round(hue)));
+	let rgb = hueToRgbChannels(hue);
+
+	const nativePicker = el("input", {
+		type: "color",
+		class: "color-native",
+		value: rgbChannelsToHex(rgb),
+		"aria-label": "RGB 调色盘",
+	});
+	const hueNumber = el("input", {
+		type: "number",
+		class: "color-hue-number",
+		min: 0,
+		max: 360,
+		step: 1,
+		value: hue,
+		"aria-label": "色相数值 (0-360)",
+	});
+	const hexLabel = el("code", { class: "color-hex" });
+	const channels = ["R", "G", "B"].map((label, index) => {
+		const range = el("input", {
+			type: "range",
+			min: 0,
+			max: 255,
+			step: 1,
+			value: rgb[index],
+			"aria-label": `${label} 通道`,
+		});
+		const number = el("input", {
+			type: "number",
+			min: 0,
+			max: 255,
+			step: 1,
+			value: rgb[index],
+			"aria-label": `${label} 数值`,
+		});
+		return { index, label, range, number };
+	});
+
+	const syncControls = () => {
+		const hex = rgbChannelsToHex(rgb);
+		nativePicker.value = hex;
+		hexLabel.textContent = hex.toUpperCase();
+		hueNumber.value = String(hue);
+		for (const channel of channels) {
+			channel.range.value = String(rgb[channel.index]);
+			channel.number.value = String(rgb[channel.index]);
+		}
+	};
+	const commitRgb = () => {
+		const nextHue = rgbChannelsToHue(rgb[0], rgb[1], rgb[2]);
+		if (nextHue !== null) hue = nextHue;
+		syncControls();
+		setValue(hue);
+	};
+	const updateChannel = (channelIndex, rawValue) => {
+		const parsed = Number(rawValue);
+		if (!Number.isFinite(parsed)) return;
+		const next = rgb.slice();
+		next[channelIndex] = Math.max(0, Math.min(255, Math.round(parsed)));
+		rgb = next;
+		commitRgb();
+	};
+	hueNumber.addEventListener("input", () => {
+		if (hueNumber.value === "") return;
+		const parsed = Number(hueNumber.value);
+		if (!Number.isFinite(parsed)) return;
+		hue = Math.max(0, Math.min(360, Math.round(parsed)));
+		rgb = hueToRgbChannels(hue);
+		syncControls();
+		setValue(hue);
+	});
+	nativePicker.addEventListener("input", () => {
+		const parsed = hexToRgbChannels(nativePicker.value);
+		if (!parsed) return;
+		rgb = parsed;
+		commitRgb();
+	});
+	for (const channel of channels) {
+		channel.range.addEventListener("input", () =>
+			updateChannel(channel.index, channel.range.value),
+		);
+		channel.number.addEventListener("input", () => {
+			if (channel.number.value === "") return;
+			updateChannel(channel.index, channel.number.value);
+		});
+	}
+	syncControls();
+	const top = el(
+		"div",
+		{ class: "color-picker-top" },
+		el("label", { class: "color-swatch-label" }, nativePicker),
+		el(
+			"label",
+			{ class: "color-hue-field" },
+			el("span", { text: "色相" }),
+			hueNumber,
+			el("span", { text: "°" }),
+		),
+		el(
+			"div",
+			{ class: "color-hex-wrap" },
+			el("span", { class: "small muted", text: "HEX" }),
+			hexLabel,
+		),
+	);
+	const sliders = el(
+		"div",
+		{ class: "rgb-sliders" },
+		channels.map((channel) =>
+			el(
+				"div",
+				{ class: "rgb-row" },
+				el("span", { class: "rgb-label", text: channel.label }),
+				channel.range,
+				channel.number,
+			),
+		),
+	);
+	return el(
+		"div",
+		{ class: "color-picker" },
+		top,
+		sliders,
+		el("div", {
+			class: "color-picker-note small muted",
+			text: "拖动 RGB 滑块或使用取色器，自动换算为主题色相",
+		}),
+	);
+}
+
 function renderPrimitiveControl(value, path, setValue) {
 	const keyName =
 		[...path].reverse().find((item) => typeof item === "string") || "";
 	const pathKey = pathKeyOf(path);
+	if (pathKey === "site.themeColor.hue") {
+		return createHueColorPicker(value, setValue);
+	}
 	if (typeof value === "boolean") {
 		return el(
 			"div",
@@ -2362,6 +2735,7 @@ function renderValueField(key, value, path, setValue, notify) {
 					el("code", { class: "key", text: key }),
 				),
 			),
+			hint ? el("div", { class: "hint", text: hint }) : null,
 		);
 	}
 	const control = renderPrimitiveControl(value, path, setValue);
@@ -2467,6 +2841,7 @@ function renderSettingsEditor(key) {
 	const notifyDirty = () => {
 		markDirty();
 		dirtyBadge.hidden = false;
+		if (key === "site" || key === "wallpaper") applyAdminTheme();
 	};
 	const saveBtn = el("button", {
 		type: "button",
@@ -2482,6 +2857,7 @@ function renderSettingsEditor(key) {
 				if (state.dirty && !window.confirm("放弃当前未保存的修改？")) return;
 				state.settingsDraft[key] = structuredClone(state.settings[key]);
 				state.dirty = false;
+				if (key === "site" || key === "wallpaper") applyAdminTheme();
 				renderContent();
 			},
 		},
@@ -2496,7 +2872,7 @@ function renderSettingsEditor(key) {
 			state.settings[key] = result.value;
 			state.dirty = false;
 			dirtyBadge.hidden = true;
-			if (key === "site") applyAdminTheme();
+			if (key === "site" || key === "wallpaper") applyAdminTheme();
 			applySyncResult(result.sync, { silentSuccess: true });
 			toast(`${title} 已保存，已加入同步列表`, "ok", 3200);
 		} catch (error) {
@@ -2688,17 +3064,44 @@ function resolvedSiteMode(site) {
 	return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
-function previewHue(site) {
-	const hue = Number(site?.themeColor?.hue);
-	return Number.isFinite(hue) ? hue : 165;
+function previewHue(site, wallpaper = null) {
+	const configured = Number(site?.themeColor?.hue);
+	const fallback = Number.isFinite(configured) ? configured : 165;
+	if (site?.themeColor?.autoHue === false) return fallback;
+	const source = adminWallpaperPreviewSource(
+		wallpaper || adminActiveThemeSettings().wallpaper,
+	);
+	if (!source) return fallback;
+	if (adminAutoHueCache.has(source.src)) {
+		const cached = adminAutoHueCache.get(source.src);
+		return Number.isFinite(cached) ? cached : fallback;
+	}
+	if (!adminAutoHuePending.has(source.src)) {
+		computeAdminImageHue(source.src).then((computed) => {
+			if (Number.isFinite(computed)) {
+				applyAdminAutoHueResult(source.src, computed);
+			}
+		});
+	}
+	return fallback;
 }
 
-function buildPreviewSurface(site, mode, className = "") {
+function buildPreviewSurface(site, mode, className = "", wallpaper = null) {
 	const surface = el("div", {
 		class: `preview-surface ${className}`.trim(),
 		dataset: { theme: mode },
 	});
-	surface.style.setProperty("--theme-hue", String(previewHue(site)));
+	const resolvedWallpaper = wallpaper || adminActiveThemeSettings().wallpaper;
+	const autoSource =
+		site?.themeColor?.autoHue === false
+			? null
+			: adminWallpaperPreviewSource(resolvedWallpaper);
+	surface.dataset.autoHue = autoSource ? "1" : "0";
+	surface.dataset.hueSource = autoSource?.src || "";
+	surface.style.setProperty(
+		"--theme-hue",
+		String(previewHue(site, resolvedWallpaper)),
+	);
 	return surface;
 }
 
@@ -3202,7 +3605,7 @@ function openSitePreview() {
 		subtitle: "使用当前编辑中的设置（亮/暗模式与资源实时切换），不会修改仓库",
 		className: "site-preview-dialog",
 	});
-	const surface = buildPreviewSurface(site, mode, "site-preview");
+	const surface = buildPreviewSurface(site, mode, "site-preview", wallpaper);
 	surface.append(buildSitePreviewNavbar(site));
 	surface.append(buildSitePreviewHero(site, wallpaper));
 	surface.append(buildSitePreviewMain(site, announcement));
@@ -3287,7 +3690,7 @@ function openFooterPreview() {
 	const html = state.settingsDraft.footer ?? state.settings.footer ?? "";
 	const site = state.settings.site || {};
 	const mode = resolvedSiteMode(site);
-	const hue = previewHue(site);
+	const hue = previewHue(site, adminActiveThemeSettings().wallpaper);
 	const { bodyEl, toolbarHost } = openPreviewModal({
 		title: "页脚 HTML 预览",
 		subtitle: "沙盒渲染，不执行脚本",
