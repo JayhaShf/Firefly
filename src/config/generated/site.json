@@ -63,8 +63,8 @@
 	"lang": "zh_CN",
 	"pageWidth": 100,
 	"card": {
-		"border": false,
-		"followTheme": false
+		"border": true,
+		"followTheme": true
 	},
 	"timezone": "Asia/Shanghai",
 	"pages": {
