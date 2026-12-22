@@ -2,13 +2,19 @@
 	"title": "JayhaShf 的博客",
 	"subtitle": "记录技术与生活",
 	"description": "JayhaShf 的个人博客，记录技术与生活。",
-	"keywords": ["博客", "技术博客", "个人博客", "JayhaShf", "Astro"],
+	"keywords": [
+		"博客",
+		"技术博客",
+		"个人博客",
+		"Astro",
+		"Firefly"
+	],
 	"site_url": "https://blog.jayha.top",
 	"siteStartDate": "2026-12-20",
 	"themeColor": {
 		"hue": 165,
-		"autoHue": true,
-		"defaultMode": "system"
+		"defaultMode": "system",
+		"autoHue": true
 	},
 	"favicon": [
 		{
@@ -136,13 +142,18 @@
 		"mode": "dynamic",
 		"apiUrl": "https://api.bangumi.pro",
 		"subjectBaseUrl": "https://api.bangumi.pro/subject/",
-		"categoryOrder": ["anime", "book", "music", "game"],
+		"categoryOrder": [
+			"anime",
+			"book",
+			"music",
+			"game"
+		],
 		"categories": {
-			"anime": true,
-			"book": true,
-			"music": true,
-			"game": true,
-			"real": true
+			"anime": false,
+			"book": false,
+			"music": false,
+			"game": false,
+			"real": false
 		},
 		"nsfw": "hide"
 	},
