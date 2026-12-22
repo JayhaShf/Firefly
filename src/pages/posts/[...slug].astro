@@ -446,7 +446,7 @@ const seriesData = await getSeriesPosts(entry);
                 <div class="p-6 bg-(--license-block-bg) rounded-xl">
                   <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div class="flex items-center gap-3 flex-1">
-                      <div class="h-12 w-12 rounded-lg bg-(--primary) flex items-center justify-center text-white dark:text-black/70 shrink-0">
+                      <div class="h-12 w-12 rounded-lg bg-(--btn-regular-bg) flex items-center justify-center text-(--btn-content) shrink-0">
                         <Icon
                           name={sponsorConfig.showButtonInPost &&
                           siteConfig.pages.sponsor
@@ -536,7 +536,7 @@ const seriesData = await getSeriesPosts(entry);
                 <div class="p-6 bg-(--license-block-bg) rounded-xl">
                   <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div class="flex items-center gap-3 flex-1">
-                      <div class="h-12 w-12 rounded-lg bg-(--primary) flex items-center justify-center text-white dark:text-black/70 shrink-0">
+                      <div class="h-12 w-12 rounded-lg bg-(--btn-regular-bg) flex items-center justify-center text-(--btn-content) shrink-0">
                         <Icon
                           name={sponsorConfig.showButtonInPost &&
                           siteConfig.pages.sponsor
@@ -636,7 +636,7 @@ const seriesData = await getSeriesPosts(entry);
             <div class="transition h-9 w-9 rounded-lg overflow-hidden relative flex items-center justify-center mr-0">
               <Icon
                 name="material-symbols:history-rounded"
-                class="text-4xl text-(--primary) transition-transform group-hover:translate-x-0.5 bg-(--enter-btn-bg) p-2 rounded-md"
+                class="text-4xl text-neutral-500 dark:text-neutral-400 transition-transform group-hover:translate-x-0.5 bg-(--enter-btn-bg) p-2 rounded-md"
               />
             </div>
 
@@ -693,12 +693,12 @@ const seriesData = await getSeriesPosts(entry);
       >
     <a
       href={entry.data.nextSlug ? getPostUrlBySlug(entry.data.nextSlug) : url("/")}
-      class="w-full font-bold overflow-hidden active:scale-95"
+      class="group w-full font-bold overflow-hidden active:scale-95"
     >
       <div class="btn-card rounded-2xl w-full h-15 max-w-full px-4 flex items-center justify-start! gap-4">
         <Icon
           name="material-symbols:chevron-left-rounded"
-          class="text-[2rem] text-(--primary)"
+          class="text-[2rem] text-black/35 dark:text-white/45 transition group-hover:text-(--primary)"
         />
         <div class="overflow-hidden transition text-ellipsis whitespace-nowrap max-w-[calc(100%-3rem)] text-black/75 dark:text-white/75">
           {entry.data.nextTitle || i18n(I18nKey.home)}
@@ -708,7 +708,7 @@ const seriesData = await getSeriesPosts(entry);
 
     <a
       href={entry.data.prevSlug ? getPostUrlBySlug(entry.data.prevSlug) : url("/")}
-      class="w-full font-bold overflow-hidden active:scale-95"
+      class="group w-full font-bold overflow-hidden active:scale-95"
     >
       <div class="btn-card rounded-2xl w-full h-15 max-w-full px-4 flex items-center justify-end! gap-4">
         <div class="overflow-hidden transition text-ellipsis whitespace-nowrap max-w-[calc(100%-3rem)] text-black/75 dark:text-white/75">
@@ -716,7 +716,7 @@ const seriesData = await getSeriesPosts(entry);
         </div>
         <Icon
           name="material-symbols:chevron-right-rounded"
-          class="text-[2rem] text-(--primary)"
+          class="text-[2rem] text-black/35 dark:text-white/45 transition group-hover:text-(--primary)"
         />
       </div>
     </a>

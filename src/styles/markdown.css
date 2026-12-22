@@ -41,14 +41,14 @@
   }
 
   a:not(.no-styling) {
-    @apply relative bg-none font-medium text-(--primary) underline decoration-(--link-underline) decoration-1 decoration-dashed underline-offset-4;
+    @apply relative bg-none font-medium text-black/70 dark:text-white/75 underline decoration-(--line-color) decoration-1 decoration-dashed underline-offset-4 transition-colors;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
     word-break: break-word;
 
     &:hover,
     &:active {
-      @apply decoration-transparent;
+      @apply text-(--primary) decoration-transparent;
       background: var(--btn-plain-bg-hover);
       border-bottom: 1px dashed var(--link-hover);
       text-decoration: none;
@@ -108,7 +108,7 @@
   ul,
   ol {
     li::marker {
-      @apply text-(--primary);
+      @apply text-black/35 dark:text-white/35;
     }
   }
 
@@ -205,7 +205,7 @@
   }
 
   tr:nth-child(even) td {
-    @apply bg-(--btn-plain-bg-active);
+    @apply bg-black/[0.025] dark:bg-white/[0.03];
   }
 }
 
@@ -223,7 +223,7 @@ body.wallpaper-transparent .custom-md {
   }
 
   tr:nth-child(even) td {
-    background-color: color-mix(in oklch, var(--btn-plain-bg-active) 68%, transparent);
+    background-color: color-mix(in oklch, var(--card-bg-transparent) 96%, transparent);
   }
 }
 
