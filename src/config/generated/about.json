@@ -1,0 +1,5 @@
+{
+	"title": "",
+	"description": "",
+	"content": "# 关于我\n\n你好，我是 **JayhaShf**，这个博客的主人。\n\n这里记录技术折腾、学习笔记和生活中的一些片段。\n\n## 关于本站\n\n本站基于 Astro 构建，使用 Firefly 主题，并做了个人化改造：\n\n- 单色透明蝉标与中性化界面配色\n- 文章、动态、项目、相册与书签导航均可在后台管理\n- 支持浅色 / 深色模式与背景主色自动取色\n\n## 找到我\n\n- GitHub：[JayhaShf](https://github.com/JayhaShf)\n- RSS：[/rss/](/rss/)\n\n感谢你的来访！\n"
+}

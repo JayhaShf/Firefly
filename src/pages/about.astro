@@ -1,7 +1,7 @@
 ---
-
-import { getEntry, render } from "astro:content";
+import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import Markdown from "@components/common/Markdown.astro";
+import { aboutPageConfig } from "@/config/aboutConfig";
 import { profileConfig } from "@/config/profileConfig";
 import { siteConfig } from "@/config/siteConfig";
 import I18nKey from "@/i18n/i18nKey";
@@ -10,13 +10,10 @@ import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import { getAuthorAvatarUrl } from "@/utils/schema-image";
 import { buildProfilePage } from "@/utils/schema-utils";
 
-const aboutPost = await getEntry("spec", "about");
-
-if (!aboutPost) {
-	throw new Error("About page content not found");
-}
-
-const { Content } = await render(aboutPost);
+const title = aboutPageConfig.title || i18n(I18nKey.about);
+const description = aboutPageConfig.description || i18n(I18nKey.about);
+const processor = await createMarkdownProcessor();
+const rendered = await processor.render(aboutPageConfig.content || "");
 
 const avatarUrl = await getAuthorAvatarUrl();
 const jsonLd = buildProfilePage({
@@ -24,15 +21,15 @@ const jsonLd = buildProfilePage({
 	profileConfig,
 	authorUrl: Astro.url.toString(),
 	avatarUrl,
-	description: profileConfig.bio,
+	description: aboutPageConfig.description || profileConfig.bio,
 });
 ---
-<MainGridLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.about)}>
+<MainGridLayout title={title} description={description}>
     <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     <div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32">
         <div class="card-base z-10 px-9 py-6 relative w-full ">
             <Markdown class="mt-2">
-                <Content />
+                <Fragment set:html={rendered.code} />
             </Markdown>
         </div>
     </div>

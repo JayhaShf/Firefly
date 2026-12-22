@@ -55,9 +55,7 @@ const showPostActionCard = siteConfig.post.share || showSponsorButton;
 
 export async function getStaticPaths() {
 	const visibleEntries = await getSortedPosts();
-	const visibleById = new Map(
-		visibleEntries.map((entry) => [entry.id, entry]),
-	);
+	const visibleById = new Map(visibleEntries.map((entry) => [entry.id, entry]));
 	const allEntries = await getAllPostsForRouting();
 	return allEntries.map((entry) => {
 		// 隐藏文章仍生成详情页，可直接通过链接访问，但不进入列表导航

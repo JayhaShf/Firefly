@@ -3,6 +3,11 @@ const appEl = document.getElementById("app");
 const TABS = [
 	{ id: "posts", label: "文章", group: "内容管理" },
 	{ id: "media", label: "媒体库", group: "内容管理" },
+	{ id: "dynamic", label: "动态", group: "我的页面" },
+	{ id: "projects", label: "项目", group: "我的页面" },
+	{ id: "gallery", label: "相册", group: "我的页面" },
+	{ id: "booknav", label: "书签导航", group: "我的页面" },
+	{ id: "about", label: "关于页", group: "我的页面" },
 	{ id: "site", label: "站点设置", group: "站点配置" },
 	{ id: "profile", label: "个人资料", group: "站点配置" },
 	{ id: "wallpaper", label: "壁纸与横幅", group: "站点配置" },
@@ -20,6 +25,27 @@ const FIELD_LABELS = {
 	subtitle: "副标题",
 	description: "描述",
 	keywords: "关键词",
+	slug: "URL 标识",
+	published: "发布日期",
+	pinned: "置顶",
+	draft: "草稿",
+	order: "排序权重",
+	status: "状态",
+	body: "正文 (Markdown)",
+	items: "条目列表",
+	groups: "书签分组",
+	albums: "相册列表",
+	id: "唯一标识",
+	photos: "照片地址列表",
+	cover: "封面图",
+	password: "访问密码",
+	passwordHint: "密码提示",
+	columnWidth: "瀑布流最小列宽 (px)",
+	label: "按钮文字",
+	date: "日期",
+	location: "地点",
+	favicon: "favicon 设置",
+	api: "favicon 接口地址",
 	site_url: "站点 URL",
 	siteStartDate: "站点开始日期",
 	themeColor: "主题色",
@@ -240,6 +266,16 @@ const PATH_LABELS = {
 	"site.favicon.*.src": "图标路径",
 	"site.favicon.*.theme": "适用主题模式",
 	"site.favicon.*.sizes": "图标尺寸（如 32x32）",
+	"dynamic.items.*.content": "动态内容 (Markdown)",
+	"dynamic.items.*.published": "发布日期",
+	"projects.items.*.body": "项目正文 (Markdown)",
+	"projects.items.*.image": "项目封面图",
+	"projects.items.*.link.*.label": "按钮文字",
+	"projects.items.*.link.*.value": "按钮链接",
+	"gallery.albums.*.photos": "照片地址列表",
+	"gallery.albums.*.id": "相册标识（目录名 / URL）",
+	"gallery.albums.*.cover": "相册封面",
+	"about.content": "关于页正文 (Markdown)",
 };
 
 const FIELD_HINTS = {
@@ -262,6 +298,26 @@ const FIELD_HINTS = {
 	"site.bangumi.nsfw": "off 不过滤 / blur 模糊封面 / hide 隐藏条目",
 	"site.vndb.apiToken": "仅 static 模式使用；不要把真实令牌提交到公开仓库",
 	"site.feed.contentMode": "full 包含正文全文；summary 仅包含摘要",
+	"dynamic.items.*.content":
+		"动态正文，支持 Markdown 和图片语法 ![说明](图片地址)",
+	"dynamic.items.*.published": "如 2026-12-22 或 ISO 日期，用于排序和显示",
+	"projects.items.*.slug":
+		"详情页 URL 为 /projects/<slug>/；留空会根据标题自动生成",
+	"projects.items.*.image":
+		"支持媒体库 /uploads/...、站点根路径或完整 URL，留空显示默认图标",
+	"projects.items.*.body": "Markdown 正文，显示在项目详情页",
+	"projects.items.*.status":
+		"可选：planning / developing / published / archived",
+	"gallery.albums.*.id":
+		"唯一标识，也用于 URL /gallery/<id>/ 和 public/gallery/<id>/ 目录",
+	"gallery.albums.*.photos":
+		"每行一个图片地址，可填媒体库 /uploads/...、public 路径或完整 URL；也支持 public/gallery/<id>/ 目录",
+	"gallery.albums.*.cover":
+		"可选，留空取 photos 第一张或 public/gallery/<id>/cover.*",
+	"gallery.albums.*.password": "留空则公开，填写后需输入密码查看相册",
+	"booknav.groups.*.items":
+		"图标可填 astro-icon 名称（如 fa7-brands:github）或图片地址；留空自动获取站点 favicon",
+	"about.content": "支持 Markdown 语法，会显示在「关于我」页面",
 };
 
 const CHOICES = {
@@ -291,6 +347,13 @@ const CHOICES = {
 	"site.vndb.mode": ["static", "dynamic"],
 	"site.vndb.nsfw": ["off", "blur", "hide"],
 	"site.mal.nsfw": ["off", "blur", "hide"],
+	"projects.items.*.status": [
+		"planning",
+		"developing",
+		"published",
+		"archived",
+		"",
+	],
 	"site.favicon.*.theme": ["", "light", "dark"],
 	"wallpaper.mode": ["banner", "fullscreen", "overlay", "none"],
 	"wallpaper.common.playerMode": ["order", "random"],
@@ -366,6 +429,10 @@ const CHOICE_LABELS = {
 	ru: "Русский",
 	ko: "한국어",
 	es: "Español",
+	planning: "规划中",
+	developing: "开发中",
+	published: "已发布",
+	archived: "已归档",
 	left: "左侧 / 左对齐",
 	right: "右侧 / 右对齐",
 	center: "居中",
@@ -1011,9 +1078,14 @@ function renderAppShell() {
 				"div",
 				{ class: "brand-mark" },
 				el("img", {
+					src: "/brand-logo-light.png",
+					alt: "春丘",
+					class: "brand-logo brand-logo-light",
+				}),
+				el("img", {
 					src: "/brand-logo-dark.png",
 					alt: "春丘",
-					class: "brand-logo",
+					class: "brand-logo brand-logo-dark",
 				}),
 			),
 			el(
@@ -1344,6 +1416,26 @@ function fieldHintFor(path) {
 }
 
 const SETTING_SECTIONS = {
+	dynamic: [
+		{ title: "页面信息", keys: ["title", "description"] },
+		{ title: "动态列表", keys: ["items"] },
+	],
+	projects: [
+		{ title: "页面信息", keys: ["title", "description"] },
+		{ title: "项目列表", keys: ["items"] },
+	],
+	gallery: [
+		{ title: "页面信息", keys: ["title", "description", "columnWidth"] },
+		{ title: "相册列表", keys: ["albums"] },
+	],
+	booknav: [
+		{ title: "页面信息", keys: ["title", "description", "favicon"] },
+		{ title: "书签分组", keys: ["groups"] },
+	],
+	about: [
+		{ title: "页面信息", keys: ["title", "description"] },
+		{ title: "页面正文", keys: ["content"] },
+	],
 	site: [
 		{
 			title: "基础信息",
@@ -2610,11 +2702,17 @@ function renderPrimitiveControl(value, path, setValue) {
 		const multiline =
 			keyName === "content" ||
 			keyName === "usage" ||
+			keyName === "body" ||
 			value.length > 120 ||
 			value.includes("\n");
 		if (multiline) {
 			return el("textarea", {
-				rows: keyName === "content" || keyName === "usage" ? 4 : 3,
+				rows:
+					keyName === "body"
+						? 8
+						: keyName === "content" || keyName === "usage"
+							? 4
+							: 3,
 				value,
 				on: { input: (event) => setValue(event.target.value) },
 			});
@@ -2641,6 +2739,72 @@ function renderPrimitiveControl(value, path, setValue) {
 function emptyItemFor(path) {
 	const lastKey =
 		[...path].reverse().find((item) => typeof item === "string") || "";
+	const settingKey = typeof path[0] === "string" ? path[0] : "";
+	if (lastKey === "groups" && settingKey === "booknav") {
+		return {
+			id: "",
+			name: "",
+			icon: "",
+			desc: "",
+			weight: 0,
+			enabled: true,
+			items: [],
+		};
+	}
+	if (lastKey === "items") {
+		if (settingKey === "dynamic") {
+			return {
+				id: "",
+				published: "",
+				pinned: false,
+				location: "",
+				content: "",
+			};
+		}
+		if (settingKey === "projects") {
+			return {
+				slug: "",
+				title: "",
+				published: "",
+				draft: false,
+				order: 0,
+				description: "",
+				image: "",
+				tags: [],
+				link: [],
+				status: "",
+				lang: "",
+				body: "",
+			};
+		}
+		if (settingKey === "booknav") {
+			return {
+				title: "",
+				url: "",
+				desc: "",
+				icon: "",
+				weight: 0,
+				enabled: true,
+			};
+		}
+	}
+	if (lastKey === "albums" && settingKey === "gallery") {
+		return {
+			id: "",
+			name: "",
+			description: "",
+			location: "",
+			date: "",
+			tags: [],
+			cover: "",
+			password: "",
+			passwordHint: "",
+			photos: [],
+		};
+	}
+	if (lastKey === "link" && settingKey === "projects") {
+		return { label: "", icon: "", value: "" };
+	}
 	const templates = {
 		links: { name: "", icon: "", url: "", showName: false },
 		favicon: { src: "", theme: "", sizes: "" },

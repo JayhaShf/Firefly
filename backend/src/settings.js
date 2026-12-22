@@ -8,6 +8,11 @@ export const JSON_SETTING_FILES = {
 	comment: "src/config/generated/comment.json",
 	music: "src/config/generated/music.json",
 	license: "src/config/generated/license.json",
+	dynamic: "src/config/generated/dynamic.json",
+	projects: "src/config/generated/projects.json",
+	gallery: "src/config/generated/gallery.json",
+	booknav: "src/config/generated/booknav.json",
+	about: "src/config/generated/about.json",
 };
 
 export const FOOTER_FILE = "src/config/FooterConfig.html";

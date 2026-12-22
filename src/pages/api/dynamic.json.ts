@@ -1,20 +1,29 @@
-import { getCollection } from "astro:content";
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
-import {
-	dynamicSearchText,
-	dynamicSlug,
-	sortDynamics,
-} from "@/utils/dynamic-utils";
+import { dynamicItems } from "@/config/dynamicData";
 
 const markdownImagePattern = /!\[([^\]]*)\]\((\S+?)(?:\s+["']([^"']*)["'])?\)/g;
 
+function dynamicPlainText(markdown: string): string {
+	return markdown
+		.replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+		.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/[#>*_`~[\]()-]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 export async function GET(): Promise<Response> {
 	const processor = await createMarkdownProcessor();
-	const dynamics = sortDynamics(await getCollection("dynamic"));
+	const dynamics = [...dynamicItems].sort((a, b) => {
+		if (a.pinned && !b.pinned) return -1;
+		if (!a.pinned && b.pinned) return 1;
+		return (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0);
+	});
 	const data = await Promise.all(
-		dynamics.map(async (entry) => {
+		dynamics.map(async (item) => {
 			const images: Array<{ alt: string; src: string; title?: string }> = [];
-			const markdown = (entry.body || "").replace(
+			const markdown = item.content.replace(
 				markdownImagePattern,
 				(_match, alt: string, src: string, title?: string) => {
 					images.push({ alt, src, ...(title ? { title } : {}) });
@@ -24,13 +33,16 @@ export async function GET(): Promise<Response> {
 			const rendered = await processor.render(markdown);
 
 			return {
-				id: dynamicSlug(entry.id),
-				published: entry.data.published.getTime(),
+				id: item.id,
+				published: Date.parse(item.published) || 0,
 				html: rendered.code,
 				images,
-				searchText: dynamicSearchText(entry),
-				pinned: entry.data.pinned || false,
-				location: entry.data.location.trim(),
+				searchText: [dynamicPlainText(item.content), item.location]
+					.filter(Boolean)
+					.join(" ")
+					.toLowerCase(),
+				pinned: item.pinned,
+				location: item.location.trim(),
 			};
 		}),
 	);

@@ -1,17 +1,19 @@
 ---
 import { Icon } from "astro-icon/components";
 import ProjectCard from "@/components/pages/projects/ProjectCard.astro";
-import { siteConfig } from "@/config";
+import {
+	getSortedProjectItems,
+	projectsPageConfig,
+	siteConfig,
+} from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import "@/styles/pages/common.css";
-import { getSortedProjects } from "@/utils/content-utils";
 import {
 	getProjectStatusMeta,
 	PROJECT_STATUS_KEYS,
 } from "@/utils/projects-utils";
-import { getFileDirFromPath, removeFileExtension } from "@/utils/url-utils";
 import "@/styles/pages/card-grid.css";
 
 // 检查页面是否启用
@@ -19,21 +21,27 @@ if (!siteConfig.pages.projects) {
 	return Astro.redirect("/404/");
 }
 
-const title = i18n(I18nKey.projects);
-const description = i18n(I18nKey.projectsDescription);
+const title = projectsPageConfig.title || i18n(I18nKey.projects);
+const description =
+	projectsPageConfig.description || i18n(I18nKey.projectsDescription);
 
-const projects = await getSortedProjects();
-const projectMeta = projects.map((p) => ({
-	id: removeFileExtension(p.id),
-	title: p.data.title,
-	description: p.data.description,
-	image: p.data.image,
-	basePath: getFileDirFromPath(p.filePath || ""),
-	tags: p.data.tags,
-	published: p.data.published,
-	link: p.data.link,
-	status: p.data.status,
-}));
+const projects = getSortedProjectItems();
+const projectMeta = projects.map((p) => {
+	const parsedPublished = new Date(p.published || "");
+	return {
+		id: p.slug,
+		title: p.title,
+		description: p.description,
+		image: p.image,
+		basePath: "",
+		tags: p.tags,
+		published: Number.isNaN(parsedPublished.getTime())
+			? new Date(0)
+			: parsedPublished,
+		link: p.link,
+		status: p.status,
+	};
+});
 
 // 筛选：显示全部已知状态（带图标）
 const statusFilters = PROJECT_STATUS_KEYS.map((key) => {

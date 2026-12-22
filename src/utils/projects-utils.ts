@@ -95,8 +95,9 @@ const PROJECT_STATUS_META: Record<
 	published: {
 		key: I18nKey.projectStatusPublished,
 		icon: "material-symbols:rocket-launch",
-		className: "bg-green-500/15 text-green-600 dark:text-green-400",
-		coverClassName: "bg-green-600/90 text-white dark:bg-green-700/90",
+		className:
+			"bg-sky-500/15 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300",
+		coverClassName: "bg-sky-600/90 text-white dark:bg-sky-500/90",
 	},
 	archived: {
 		key: I18nKey.projectStatusArchived,
