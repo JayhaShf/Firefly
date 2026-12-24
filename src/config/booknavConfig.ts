@@ -1,3 +1,4 @@
+// 由后台「书签导航」管理，源数据在 ./generated/booknav.json。
 import type { BooknavGroup, BooknavPageConfig } from "../types/booknavConfig";
 import generated from "./generated/booknav.json";
 

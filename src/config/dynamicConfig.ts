@@ -17,9 +17,8 @@ export const dynamicConfig: DynamicConfig = {
 	// 每页显示的动态数量
 	itemsPerPage: 20,
 
-	// 动态数据 json 地址，本地默认 "/api/dynamic.json"
-	// 可改为第三方接口地址，如 "https://firefly.cuteleaf.cn/api/dynamic.json"
-	// 数据结构可打开上方链接地址参考
+	// 动态数据 json 地址，本地默认 "/api/dynamic.json"（由接口路由 /api/dynamic.json 生成）
+	// 可改为自定义接口地址，数据结构参考本地接口返回
 	// 当 memos.enable 为 true 时，此配置会被忽略
 	apiUrl: "/api/dynamic.json",
 

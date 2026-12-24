@@ -63,8 +63,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run Astro Build
-        run: pnpm astro build
+      - name: Run full production build
+        run: pnpm build
 
       - name: Install Chromium for code group tests
         if: matrix.node == 22

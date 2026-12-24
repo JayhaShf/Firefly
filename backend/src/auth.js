@@ -72,21 +72,46 @@ export function buildGithubAuthorizeUrl(config, state) {
 	return `https://github.com/login/oauth/authorize?${params.toString()}`;
 }
 
+async function fetchWithTimeout(url, options, timeoutMs, label) {
+	const timeout = Math.max(100, Number(timeoutMs) || 15000);
+	try {
+		return await fetch(url, {
+			...options,
+			signal: AbortSignal.timeout(timeout),
+		});
+	} catch (error) {
+		if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+			const timeoutError = new Error(
+				`${label}请求超时（${timeout}ms），请检查网络后重试`,
+			);
+			timeoutError.code = "ETIMEDOUT";
+			timeoutError.status = 504;
+			throw timeoutError;
+		}
+		throw error;
+	}
+}
+
 export async function exchangeGithubCode(config, code) {
-	const response = await fetch("https://github.com/login/oauth/access_token", {
-		method: "POST",
-		headers: {
-			Accept: "application/json",
-			"Content-Type": "application/json",
-			"User-Agent": "firefly-admin-backend",
+	const response = await fetchWithTimeout(
+		"https://github.com/login/oauth/access_token",
+		{
+			method: "POST",
+			headers: {
+				Accept: "application/json",
+				"Content-Type": "application/json",
+				"User-Agent": "firefly-admin-backend",
+			},
+			body: JSON.stringify({
+				client_id: config.auth.clientId,
+				client_secret: config.auth.clientSecret,
+				code,
+				redirect_uri: `${config.publicBaseUrl}/auth/github/callback`,
+			}),
 		},
-		body: JSON.stringify({
-			client_id: config.auth.clientId,
-			client_secret: config.auth.clientSecret,
-			code,
-			redirect_uri: `${config.publicBaseUrl}/auth/github/callback`,
-		}),
-	});
+		config.github?.timeoutMs,
+		"GitHub OAuth 令牌",
+	);
 	const data = await response.json().catch(() => null);
 	if (!response.ok || !data?.access_token) {
 		throw new Error(
@@ -96,14 +121,19 @@ export async function exchangeGithubCode(config, code) {
 	return data.access_token;
 }
 
-export async function fetchGithubUser(accessToken) {
-	const response = await fetch("https://api.github.com/user", {
-		headers: {
-			Accept: "application/vnd.github+json",
-			Authorization: `Bearer ${accessToken}`,
-			"User-Agent": "firefly-admin-backend",
+export async function fetchGithubUser(accessToken, timeoutMs = 15000) {
+	const response = await fetchWithTimeout(
+		"https://api.github.com/user",
+		{
+			headers: {
+				Accept: "application/vnd.github+json",
+				Authorization: `Bearer ${accessToken}`,
+				"User-Agent": "firefly-admin-backend",
+			},
 		},
-	});
+		timeoutMs,
+		"GitHub 用户信息",
+	);
 	const data = await response.json().catch(() => null);
 	if (!response.ok || !data?.login) {
 		throw new Error(`获取 GitHub 用户信息失败: ${response.status}`);

@@ -1,6 +1,6 @@
 {
 	"mode": "banner",
-	"playerEnable": true,
+	"playerEnable": false,
 	"src": {
 		"desktop": ["/uploads/476189517085-9C5A0D813F889FAB082E6939CBE88A59.webp"],
 		"mobile": [],
@@ -14,12 +14,9 @@
 			"title": "太阳之所以伟大，\n是因为连尘埃都能照亮",
 			"titleSize": "4.5rem",
 			"subtitle": [
-				"In Reddened Chrysalis, I Once Rest",
-				"From Shattered Sky, I Free Fall",
-				"Amidst Silenced Stars, I Deep Sleep",
-				"Upon Lighted Fyrefly, I Soon Gaze",
-				"From Undreamt Night, I Thence Shine",
-				"In Finalized Morrow, I Full Bloom"
+				"记录技术与日常，",
+				"把零散的想法慢慢写下来。",
+				"愿每一次打开，都有新的收获。"
 			],
 			"subtitleSize": "1.5rem",
 			"typewriter": {

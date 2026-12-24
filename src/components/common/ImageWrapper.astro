@@ -34,6 +34,7 @@ interface Props {
 	dataCoverImg?: boolean;
 	showLqip?: boolean;
 	showOverlay?: boolean;
+	fallback?: string;
 }
 
 const {
@@ -56,6 +57,7 @@ const {
 	dataCoverImg = false,
 	showLqip = true,
 	showOverlay = true,
+	fallback,
 } = Astro.props;
 
 const fallbackFormat = getFallbackFormat();
@@ -148,5 +150,5 @@ const lqipProps = isLocal
             {...responsiveProps}
         />
     )}
-    {!isLocal && <img src={isPublic ? url(src) : src} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} fetchpriority={fetchpriority} data-cover-img={dataCoverImg ? true : undefined} referrerpolicy={referrerPolicy} />}
+    {!isLocal && <img src={isPublic ? url(src) : src} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} fetchpriority={fetchpriority} data-cover-img={dataCoverImg ? true : undefined} referrerpolicy={referrerPolicy} onerror={fallback ? `this.onerror=null;this.src='${url(fallback)}'` : undefined} />}
 </div>

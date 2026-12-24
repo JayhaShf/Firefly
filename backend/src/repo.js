@@ -1,5 +1,28 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+
+const DEFAULT_TIMEOUT_MS = 15000;
+
+export function gitBlobSha(content) {
+	const buffer = Buffer.isBuffer(content)
+		? content
+		: Buffer.from(content, "utf8");
+	return crypto
+		.createHash("sha1")
+		.update(`blob ${buffer.length}\0`)
+		.update(buffer)
+		.digest("hex");
+}
+
+function timeoutError(timeoutMs, method, endpoint) {
+	const error = new Error(
+		`GitHub API 请求超时（${timeoutMs}ms）: ${method} ${endpoint}`,
+	);
+	error.code = "ETIMEDOUT";
+	error.status = 504;
+	return error;
+}
 
 const POSTS_PREFIX = "src/content/posts/";
 const POST_FILE_RE = /\.(md|mdx)$/i;
@@ -27,11 +50,21 @@ function encodePath(filePath) {
 }
 
 export class GitHubRepoClient {
-	constructor({ repo, branch, token, apiBase = "https://api.github.com" }) {
+	constructor({
+		repo,
+		branch,
+		token,
+		apiBase = "https://api.github.com",
+		timeoutMs = DEFAULT_TIMEOUT_MS,
+	}) {
 		this.repo = repo;
 		this.branch = branch;
 		this.token = token;
 		this.apiBase = apiBase;
+		const parsedTimeout = Number(timeoutMs);
+		this.timeoutMs = Number.isFinite(parsedTimeout)
+			? Math.min(120000, Math.max(50, parsedTimeout))
+			: DEFAULT_TIMEOUT_MS;
 	}
 
 	mode = "github";
@@ -40,18 +73,37 @@ export class GitHubRepoClient {
 		return this.branch.split("/").map(encodeURIComponent).join("/");
 	}
 
+	async fetchWithTimeout(url, options, method, endpoint) {
+		try {
+			return await fetch(url, {
+				...options,
+				signal: AbortSignal.timeout(this.timeoutMs),
+			});
+		} catch (error) {
+			if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+				throw timeoutError(this.timeoutMs, method, endpoint);
+			}
+			throw error;
+		}
+	}
+
 	async request(method, endpoint, body) {
-		const response = await fetch(`${this.apiBase}${endpoint}`, {
-			method,
-			headers: {
-				Accept: "application/vnd.github+json",
-				Authorization: `Bearer ${this.token}`,
-				"X-GitHub-Api-Version": "2022-11-28",
-				"User-Agent": "firefly-admin-backend",
-				...(body ? { "Content-Type": "application/json" } : {}),
+		const response = await this.fetchWithTimeout(
+			`${this.apiBase}${endpoint}`,
+			{
+				method,
+				headers: {
+					Accept: "application/vnd.github+json",
+					Authorization: `Bearer ${this.token}`,
+					"X-GitHub-Api-Version": "2022-11-28",
+					"User-Agent": "firefly-admin-backend",
+					...(body ? { "Content-Type": "application/json" } : {}),
+				},
+				body: body ? JSON.stringify(body) : undefined,
 			},
-			body: body ? JSON.stringify(body) : undefined,
-		});
+			method,
+			endpoint,
+		);
 		const text = await response.text();
 		let data = null;
 		if (text) {
@@ -98,15 +150,20 @@ export class GitHubRepoClient {
 	}
 
 	async requestRaw(endpoint) {
-		const response = await fetch(`${this.apiBase}${endpoint}`, {
-			method: "GET",
-			headers: {
-				Accept: "application/vnd.github.raw",
-				Authorization: `Bearer ${this.token}`,
-				"X-GitHub-Api-Version": "2022-11-28",
-				"User-Agent": "firefly-admin-backend",
+		const response = await this.fetchWithTimeout(
+			`${this.apiBase}${endpoint}`,
+			{
+				method: "GET",
+				headers: {
+					Accept: "application/vnd.github.raw",
+					Authorization: `Bearer ${this.token}`,
+					"X-GitHub-Api-Version": "2022-11-28",
+					"User-Agent": "firefly-admin-backend",
+				},
 			},
-		});
+			"GET",
+			endpoint,
+		);
 		if (!response.ok) {
 			const text = await response.text().catch(() => "");
 			const error = new Error(
@@ -116,6 +173,25 @@ export class GitHubRepoClient {
 			throw error;
 		}
 		return Buffer.from(await response.arrayBuffer());
+	}
+
+	async getFileRevisions(paths) {
+		const wanted = new Set(
+			(paths || []).filter((item) => typeof item === "string"),
+		);
+		const result = {};
+		if (!wanted.size) return result;
+		const { treeSha } = await this.getBranchHead();
+		const tree = await this.request(
+			"GET",
+			`/repos/${this.repo}/git/trees/${treeSha}?recursive=1`,
+		);
+		for (const entry of tree.tree || []) {
+			if (entry.type === "blob" && wanted.has(entry.path)) {
+				result[entry.path] = entry.sha;
+			}
+		}
+		return result;
 	}
 
 	async listBlobEntries() {
@@ -310,6 +386,16 @@ export class LocalRepoClient {
 		}
 	}
 
+	async getFileRevisions(paths) {
+		const result = {};
+		for (const filePath of new Set(paths || [])) {
+			if (typeof filePath !== "string") continue;
+			const buffer = await this.getFileBuffer(filePath);
+			if (buffer) result[filePath] = gitBlobSha(buffer);
+		}
+		return result;
+	}
+
 	async listBlobEntries() {
 		const results = [];
 		for (const root of ["src/assets", "src/content", "public"]) {
@@ -403,5 +489,6 @@ export function createRepoClient(config) {
 		branch: config.github.branch,
 		token: config.github.token,
 		apiBase: config.github.apiBase,
+		timeoutMs: config.github.timeoutMs,
 	});
 }

@@ -135,10 +135,22 @@ const siteLogo = await getSiteLogo();
 // canonical：对 /archive/ 与 /search/ 剥离查询串，避免筛选视图自我 canonical 到 ?tag= 等
 const canonicalUrl = getCanonicalUrl(Astro.url);
 
-// OG 图片：文章走生成图/封面，非文章页回退到站点 logo
+// OG 图片：文章走生成图/封面，非文章页优先使用桌面壁纸，再回退到站点 logo
 let ogImageUrl: string | undefined;
 let ogImageWidth: number | undefined;
 let ogImageHeight: number | undefined;
+const wallpaperSource = backgroundWallpaper.src;
+const defaultOgImagePath =
+	typeof wallpaperSource === "string"
+		? wallpaperSource
+		: Array.isArray(wallpaperSource)
+			? wallpaperSource[0]
+			: Array.isArray(wallpaperSource?.desktop)
+				? wallpaperSource.desktop[0]
+				: wallpaperSource?.desktop || wallpaperSource?.mobile?.[0];
+const defaultOgImageUrl = defaultOgImagePath
+	? toAbsoluteUrl(defaultOgImagePath, siteConfig.site_url)
+	: null;
 const isGeneratedOg = siteConfig.post.generateOgImages && postSlug;
 if (isGeneratedOg) {
 	ogImageUrl = new URL(`/og/${postSlug}.png`, Astro.site).toString();
@@ -148,6 +160,8 @@ if (isGeneratedOg) {
 	ogImageUrl = postCoverImage; // 已由文章页算成绝对 URL
 	ogImageWidth = propsOgImageWidth;
 	ogImageHeight = propsOgImageHeight;
+} else if (defaultOgImageUrl) {
+	ogImageUrl = defaultOgImageUrl;
 } else if (siteLogo?.url) {
 	ogImageUrl = siteLogo.url;
 	ogImageWidth = siteLogo.width;

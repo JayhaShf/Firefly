@@ -1,3 +1,4 @@
+// 由后台「相册」管理，源数据在 ./generated/gallery.json。
 import type { GalleryConfig } from "@/types/galleryConfig";
 import generated from "./generated/gallery.json";
 

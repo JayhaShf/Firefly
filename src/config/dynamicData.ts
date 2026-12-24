@@ -1,3 +1,4 @@
+// 由后台「动态」管理，源数据在 ./generated/dynamic.json；同目录 dynamicConfig.ts 保留代码级行为配置。
 import generated from "./generated/dynamic.json";
 
 export type DynamicItemData = {

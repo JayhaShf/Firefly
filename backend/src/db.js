@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS meta (
 	key TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS file_baselines (
+	path TEXT PRIMARY KEY,
+	revision TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
 `;
 
 const nowIso = () => new Date().toISOString();
@@ -96,6 +101,26 @@ export class AdminDb {
 				"INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
 			)
 			.run(key, value);
+	}
+
+	// ── repo baselines ───────────────────────────────────
+	getBaseline(path) {
+		const row = this.raw
+			.prepare("SELECT revision FROM file_baselines WHERE path = ?")
+			.get(path);
+		return row ? row.revision : null;
+	}
+
+	setBaseline(path, revision) {
+		this.raw
+			.prepare(
+				"INSERT INTO file_baselines (path, revision, updated_at) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at",
+			)
+			.run(path, revision, nowIso());
+	}
+
+	deleteBaseline(path) {
+		this.raw.prepare("DELETE FROM file_baselines WHERE path = ?").run(path);
 	}
 
 	// ── settings ──────────────────────────────────────────
@@ -287,6 +312,13 @@ export class AdminDb {
 				"SELECT id, filename, mime, size, synced, created_at FROM media ORDER BY created_at DESC, id DESC",
 			)
 			.all();
+	}
+
+	totalMediaBytes() {
+		const row = this.raw
+			.prepare("SELECT COALESCE(SUM(size), 0) AS total FROM media")
+			.get();
+		return Number(row?.total || 0);
 	}
 
 	getMedia(filename) {

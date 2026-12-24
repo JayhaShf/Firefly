@@ -2,13 +2,7 @@
 	"title": "JayhaShf 的博客",
 	"subtitle": "记录技术与生活",
 	"description": "JayhaShf 的个人博客，记录技术与生活。",
-	"keywords": [
-		"博客",
-		"技术博客",
-		"个人博客",
-		"Astro",
-		"Firefly"
-	],
+	"keywords": ["博客", "技术博客", "个人博客", "Astro", "个人网站"],
 	"site_url": "https://blog.jayha.top",
 	"siteStartDate": "2026-12-20",
 	"themeColor": {
@@ -69,17 +63,17 @@
 	},
 	"timezone": "Asia/Shanghai",
 	"pages": {
-		"friends": true,
-		"guestbook": true,
-		"dynamic": true,
-		"projects": true,
-		"gallery": true,
+		"friends": false,
+		"guestbook": false,
+		"dynamic": false,
+		"projects": false,
+		"gallery": false,
 		"booknav": true,
 		"bilibili": false,
 		"bangumi": false,
 		"vndb": false,
 		"mal": false,
-		"sponsor": true
+		"sponsor": false
 	},
 	"categoryBar": true,
 	"categoryStyle": "rectangle",
@@ -135,19 +129,14 @@
 		}
 	},
 	"bilibili": {
-		"uid": "38932988"
+		"uid": ""
 	},
 	"bangumi": {
-		"userId": "1143164",
+		"userId": "",
 		"mode": "dynamic",
 		"apiUrl": "https://api.bangumi.pro",
 		"subjectBaseUrl": "https://api.bangumi.pro/subject/",
-		"categoryOrder": [
-			"anime",
-			"book",
-			"music",
-			"game"
-		],
+		"categoryOrder": ["anime", "book", "music", "game"],
 		"categories": {
 			"anime": false,
 			"book": false,
@@ -158,7 +147,7 @@
 		"nsfw": "hide"
 	},
 	"vndb": {
-		"userId": "u358128",
+		"userId": "",
 		"mode": "static",
 		"downloadCovers": false,
 		"apiUrl": "https://api.vndb.org/kana",
@@ -167,8 +156,8 @@
 		"nsfw": "hide"
 	},
 	"mal": {
-		"username": "cuteleaf",
-		"clientId": "0ef34371450f9c6c809deaadec6aa8f3",
+		"username": "",
+		"clientId": "",
 		"apiUrl": "https://api.myanimelist.net/v2",
 		"animeBaseUrl": "https://myanimelist.net/anime/",
 		"mangaBaseUrl": "https://myanimelist.net/manga/",

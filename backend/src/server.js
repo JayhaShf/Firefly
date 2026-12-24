@@ -36,6 +36,7 @@ import {
 import { buildArticlePreview } from "./preview.js";
 import { createRepoClient } from "./repo.js";
 import {
+	collectUploadReferences,
 	SETTING_KEYS,
 	serializeSetting,
 	settingFilePath,
@@ -69,10 +70,41 @@ function pruneUndoStore() {
 	}
 }
 
+function estimateUndoBytes(value, seen = new Set()) {
+	if (typeof value === "string") return Buffer.byteLength(value);
+	if (Buffer.isBuffer(value)) return value.length;
+	if (ArrayBuffer.isView(value)) return value.byteLength;
+	if (!value || typeof value !== "object" || seen.has(value)) return 0;
+	seen.add(value);
+	let total = 0;
+	for (const item of Object.values(value)) {
+		total += estimateUndoBytes(item, seen);
+	}
+	return total;
+}
+
 function storeUndo(entry) {
 	pruneUndoStore();
+	const bytes = estimateUndoBytes(entry);
+	if (bytes > config.maxUndoBytes) return undefined;
+	let total = 0;
+	for (const item of undoStore.values()) total += item._bytes || 0;
+	while (
+		undoStore.size > 0 &&
+		(undoStore.size >= config.maxUndoItems ||
+			total + bytes > config.maxUndoBytes)
+	) {
+		const oldestKey = undoStore.keys().next().value;
+		const oldest = undoStore.get(oldestKey);
+		undoStore.delete(oldestKey);
+		total -= oldest?._bytes || 0;
+	}
 	const token = randomToken(18);
-	undoStore.set(token, { ...entry, expiresAt: Date.now() + UNDO_TTL_MS });
+	undoStore.set(token, {
+		...entry,
+		expiresAt: Date.now() + UNDO_TTL_MS,
+		_bytes: bytes,
+	});
 	return token;
 }
 
@@ -281,7 +313,7 @@ async function handleRequest(req, res) {
 		let githubUser;
 		try {
 			const token = await exchangeGithubCode(config, code);
-			githubUser = await fetchGithubUser(token);
+			githubUser = await fetchGithubUser(token, config.github.timeoutMs);
 		} catch (error) {
 			sendHtml(res, 502, `<h1>GitHub 登录失败</h1><p>${error.message}</p>`);
 			return;
@@ -389,7 +421,14 @@ async function handleRequest(req, res) {
 		if (pathname === "/api/sync" && method === "POST") {
 			const result = await sync.attemptFlush();
 			if (result.ok) invalidateAssetCache();
-			sendJson(res, result.ok ? 200 : 502, result);
+			const status = result.ok
+				? 200
+				: result.conflict
+					? 409
+					: result.timeout
+						? 504
+						: 502;
+			sendJson(res, status, result);
 			return;
 		}
 
@@ -410,6 +449,25 @@ async function handleRequest(req, res) {
 				);
 			} catch (error) {
 				throw new HttpError(400, error.message);
+			}
+			for (const ref of collectUploadReferences(validated)) {
+				const relative = ref.replace(/^\/+/, "");
+				if (!relative || relative.split("/").includes("..")) {
+					throw new HttpError(400, `无效的资源路径: ${ref}`);
+				}
+				const repoPath = `public/${relative}`;
+				const mediaName = relative.startsWith("uploads/")
+					? relative.slice("uploads/".length)
+					: "";
+				const pendingUpload =
+					db
+						.outboxRows()
+						.some((row) => row.path === repoPath && row.action !== "delete") ||
+					(mediaName && Boolean(db.getMedia(mediaName)));
+				if (pendingUpload) continue;
+				if (!(await repoClient.getFileBuffer(repoPath))) {
+					throw new HttpError(400, `引用的上传文件不存在: ${ref}`);
+				}
 			}
 			const serialized = serializeSetting(key, validated);
 			db.setSetting(key, serialized);
@@ -539,6 +597,7 @@ async function handleRequest(req, res) {
 				dataDir: config.dataDir,
 				asset,
 				db,
+				maxCacheBytes: config.maxAssetCacheBytes,
 			});
 			if (!buffer) throw new HttpError(404, "资源不存在");
 			const etag = `"${asset.revision || asset.sha || buffer.length}"`;
@@ -590,6 +649,7 @@ async function handleRequest(req, res) {
 						dataDir: config.dataDir,
 						asset: beforeAsset,
 						db,
+						maxCacheBytes: config.maxAssetCacheBytes,
 					})
 				: null;
 			const result = await deleteAsset({

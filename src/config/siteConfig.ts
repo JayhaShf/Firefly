@@ -1,3 +1,4 @@
+// 本文件提供默认值与类型兜底；标题、副标题、主题色、导航栏、页面开关、文章布局等字段的后台可编辑值以 ./generated/site.json 为准。
 import type { SiteConfig } from "@/types/siteConfig";
 import { resolvePageToggles } from "../utils/page-toggle-utils";
 import { resolveSiteLang } from "../utils/site-config-utils";
@@ -16,18 +17,18 @@ const pages = resolvePageToggles({
 	// ── 社交 (Social) ──────────────────────────────────
 
 	// 友链页面开关
-	friends: true,
+	friends: false,
 	// 留言板页面开关，需要配置评论系统
-	guestbook: true,
+	guestbook: false,
 
 	// ── 我的 (My) ──────────────────────────────────
 
 	// 动态页面开关
-	dynamic: true,
+	dynamic: false,
 	// 项目展示页开关
-	projects: true,
+	projects: false,
 	// 相册页面开关
-	gallery: true,
+	gallery: false,
 	// 书签导航页面开关
 	booknav: true,
 	// 哔哩哔哩追番页面开关
@@ -42,7 +43,7 @@ const pages = resolvePageToggles({
 	// ── 关于 (About) ──────────────────────────────────
 
 	// 打赏页面开关
-	sponsor: true,
+	sponsor: false,
 });
 
 const defaultSiteConfig: SiteConfig = {
@@ -79,9 +80,9 @@ const defaultSiteConfig: SiteConfig = {
 	// 网站Card样式配置
 	card: {
 		// 是否开启卡片边框和阴影，开启后让网站更有立体感
-		border: false,
+		border: true,
 		// 是否让卡片风格跟随主题色相
-		followTheme: false,
+		followTheme: true,
 	},
 
 	// Favicon 配置
@@ -259,14 +260,14 @@ const defaultSiteConfig: SiteConfig = {
 
 	// ── Bilibili配置 ──────────────────────────────────
 	bilibili: {
-		// 你的 Bilibili 用户 UID
-		uid: "38932988",
+		// 你的 Bilibili 用户 UID（留空表示不配置）
+		uid: "",
 	},
 
 	// ── 番组计划bangumi配置 ──────────────────────────────────
 	bangumi: {
-		// Bangumi用户ID
-		userId: "1143164",
+		// Bangumi用户ID（留空表示不配置）
+		userId: "",
 		// 数据模式：static=构建时获取，dynamic=客户端实时获取
 		// static 模式在构建时获取数据并静态渲染，部署后数据不更新
 		// dynamic 模式在浏览器中实时请求 API，始终显示最新数据
@@ -289,8 +290,8 @@ const defaultSiteConfig: SiteConfig = {
 
 	// ── VNDB配置 ──────────────────────────────────
 	vndb: {
-		// VNDB 用户 ID
-		userId: "u358128",
+		// VNDB 用户 ID（留空表示不配置）
+		userId: "",
 		// 数据模式：static=构建时获取，dynamic=客户端实时获取
 		// static 模式在构建时获取数据并静态渲染，部署后数据不更新
 		// dynamic 模式在浏览器中实时请求 API，始终显示最新数据
@@ -309,10 +310,10 @@ const defaultSiteConfig: SiteConfig = {
 
 	// ── MyAnimeList配置 ──────────────────────────────────
 	mal: {
-		// MyAnimeList 用户名（列表需为公开状态，私密列表无法读取）
-		username: "cuteleaf",
+		// MyAnimeList 用户名（列表需为公开状态，私密列表无法读取；留空表示不配置）
+		username: "",
 		// MyAnimeList Client ID，在 https://myanimelist.net/apiconfig 注册免费应用后获取
-		clientId: "	0ef34371450f9c6c809deaadec6aa8f3",
+		clientId: "",
 		// MAL API 地址
 		apiUrl: "https://api.myanimelist.net/v2",
 		// 动画条目详情页地址，末尾需要带 /

@@ -4,6 +4,12 @@ function trimTrailingSlash(value) {
 	return value.replace(/\/+$/, "");
 }
 
+function clampMs(raw, fallback) {
+	const value = Number(raw);
+	if (!Number.isFinite(value)) return fallback;
+	return Math.min(120000, Math.max(100, Math.floor(value)));
+}
+
 export function loadConfig(env = process.env) {
 	const port = Number(env.PORT || 8787);
 	const publicBaseUrl = trimTrailingSlash(
@@ -29,6 +35,7 @@ export function loadConfig(env = process.env) {
 			apiBase: trimTrailingSlash(
 				env.GITHUB_API_BASE_URL || "https://api.github.com",
 			),
+			timeoutMs: clampMs(env.GITHUB_TIMEOUT_MS, 15000),
 		},
 		auth: {
 			clientId: env.GITHUB_CLIENT_ID || "",
@@ -39,6 +46,11 @@ export function loadConfig(env = process.env) {
 		},
 		maxUploadBytes: Math.max(1, Number(env.MAX_UPLOAD_MB || 15)) * 1024 * 1024,
 		maxBodyBytes: Math.max(1, Number(env.MAX_BODY_MB || 25)) * 1024 * 1024,
+		maxMediaBytes: Math.max(1, Number(env.MAX_MEDIA_MB || 512)) * 1024 * 1024,
+		maxAssetCacheBytes:
+			Math.max(1, Number(env.MAX_ASSET_CACHE_MB || 128)) * 1024 * 1024,
+		maxUndoBytes: Math.max(1, Number(env.MAX_UNDO_MB || 64)) * 1024 * 1024,
+		maxUndoItems: Math.max(1, Number(env.MAX_UNDO_ITEMS || 50)),
 	};
 
 	if (repoMode === "local") {

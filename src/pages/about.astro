@@ -1,6 +1,7 @@
 ---
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import Markdown from "@components/common/Markdown.astro";
+import { Icon } from "astro-icon/components";
 import { aboutPageConfig } from "@/config/aboutConfig";
 import { profileConfig } from "@/config/profileConfig";
 import { siteConfig } from "@/config/siteConfig";
@@ -9,9 +10,10 @@ import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import { getAuthorAvatarUrl } from "@/utils/schema-image";
 import { buildProfilePage } from "@/utils/schema-utils";
+import "@/styles/pages/common.css";
 
 const title = aboutPageConfig.title || i18n(I18nKey.about);
-const description = aboutPageConfig.description || i18n(I18nKey.about);
+const description = aboutPageConfig.description || profileConfig.bio;
 const processor = await createMarkdownProcessor();
 const rendered = await processor.render(aboutPageConfig.content || "");
 
@@ -21,16 +23,28 @@ const jsonLd = buildProfilePage({
 	profileConfig,
 	authorUrl: Astro.url.toString(),
 	avatarUrl,
-	description: aboutPageConfig.description || profileConfig.bio,
+	description: description || profileConfig.bio,
 });
 ---
+
 <MainGridLayout title={title} description={description}>
-    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
-    <div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32">
-        <div class="card-base z-10 px-9 py-6 relative w-full ">
-            <Markdown class="mt-2">
-                <Fragment set:html={rendered.code} />
-            </Markdown>
-        </div>
-    </div>
+	<script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+	<div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32">
+		<div class="card-base z-10 px-9 py-6 relative w-full">
+			<div class="mb-6">
+				<div class="page-heading">
+					<div class="page-icon" aria-hidden="true">
+						<Icon name="material-symbols:person" />
+					</div>
+					<div>
+						<h2>{title}</h2>
+						{description && <p>{description}</p>}
+					</div>
+				</div>
+			</div>
+			<Markdown class="mt-2">
+				<Fragment set:html={rendered.code} />
+			</Markdown>
+		</div>
+	</div>
 </MainGridLayout>

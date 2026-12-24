@@ -132,9 +132,8 @@ export function formatDynamicDate(dateInput: Date | string): string {
 		minute: "2-digit",
 		second: "2-digit",
 		hourCycle: "h23",
-		// Dynamic `published` values are site-local times written without an offset
-		// (scripts/new-dynamic.js), which YAML parses as UTC. Format them in UTC so the
-		// authored time is shown, instead of shifting it by the site timezone again.
+		// 动态的 `published` 为站点本地时间字符串，不携带时区；按 UTC 格式化以展示原值，
+		// 避免再被站点时区二次偏移。
 		timeZone: "UTC",
 	};
 

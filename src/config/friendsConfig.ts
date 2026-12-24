@@ -1,3 +1,4 @@
+// 由后台「友链」管理，源数据在 ./generated/friends.json。
 import type { FriendLink, FriendsPageConfig } from "../types/friendsConfig";
 import generatedConfig from "./generated/friends.json";
 

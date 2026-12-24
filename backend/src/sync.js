@@ -1,4 +1,5 @@
-import { pruneLegacySamplePosts, seedPosts } from "./posts.js";
+import { POSTS_DIR, pruneLegacySamplePosts, seedPosts } from "./posts.js";
+import { gitBlobSha } from "./repo.js";
 import {
 	FOOTER_FILE,
 	JSON_SETTING_FILES,
@@ -95,6 +96,28 @@ function rewriteLegacyUploadPaths(value, webpByStem) {
 	return { value, changed: false };
 }
 
+async function seedRepoBaselines(db, repoClient) {
+	const paths = new Set([...Object.values(JSON_SETTING_FILES), FOOTER_FILE]);
+	for (const row of db.listPostTexts()) {
+		if (row?.path) paths.add(`${POSTS_DIR}/${row.path}`);
+	}
+	for (const row of db.listMedia()) {
+		if (row?.filename) paths.add(`public/uploads/${row.filename}`);
+	}
+	const entries = await repoClient.listBlobEntries();
+	for (const entry of entries) {
+		if (entry?.path) paths.add(entry.path);
+	}
+	const missing = [...paths].filter((item) => db.getBaseline(item) === null);
+	if (!missing.length) return;
+	const revisions = await repoClient.getFileRevisions(missing);
+	for (const [filePath, revision] of Object.entries(revisions)) {
+		if (db.getBaseline(filePath) === null && revision) {
+			db.setBaseline(filePath, revision);
+		}
+	}
+}
+
 export async function seedFromRepo(db, repoClient) {
 	const templates = {};
 	for (const [key, filePath] of Object.entries(JSON_SETTING_FILES)) {
@@ -135,8 +158,7 @@ export async function seedFromRepo(db, repoClient) {
 				}
 				if (
 					merged.navbar?.logo &&
-					(!merged.navbar.logo.alt ||
-						merged.navbar.logo.alt === "🍀") &&
+					(!merged.navbar.logo.alt || merged.navbar.logo.alt === "🍀") &&
 					parsed.navbar?.logo?.alt
 				) {
 					merged.navbar.logo.alt = parsed.navbar.logo.alt;
@@ -164,10 +186,7 @@ export async function seedFromRepo(db, repoClient) {
 				}
 			}
 			if (key === "announcement") {
-				if (
-					existing.content ===
-					"欢迎来到我的博客！这是一则示例公告。"
-				) {
+				if (existing.content === "欢迎来到我的博客！这是一则示例公告。") {
 					merged.content = parsed.content;
 					merged.title = parsed.title;
 					merged.icon = parsed.icon;
@@ -177,10 +196,7 @@ export async function seedFromRepo(db, repoClient) {
 			if (key === "wallpaper") {
 				const mergedHomeText = merged.common?.homeText;
 				const parsedHomeText = parsed.common?.homeText;
-				if (
-					mergedHomeText?.title ===
-					"太阳之所以伟大，是因为连尘埃都能照亮"
-				) {
+				if (mergedHomeText?.title === "太阳之所以伟大，是因为连尘埃都能照亮") {
 					mergedHomeText.title = parsedHomeText?.title;
 				}
 				const legacyWallpaperLinkUrls = new Set([
@@ -226,6 +242,7 @@ export async function seedFromRepo(db, repoClient) {
 	}
 	await seedPosts(db, repoClient);
 	pruneLegacySamplePosts(db);
+	await seedRepoBaselines(db, repoClient);
 	return templates;
 }
 
@@ -311,6 +328,19 @@ export class SyncService {
 			}
 			if (row.message) message = row.message;
 		}
+		const affectedPaths = [...new Set([...Object.keys(puts), ...deletes])];
+		const remoteRevisions = await this.repo.getFileRevisions(affectedPaths);
+		const conflicts = affectedPaths.filter(
+			(filePath) =>
+				(remoteRevisions[filePath] ?? null) !== this.db.getBaseline(filePath),
+		);
+		if (conflicts.length) {
+			const error = new Error(
+				`检测到远端文件已被外部修改，已取消本次同步：${conflicts.slice(0, 5).join("、")}${conflicts.length > 5 ? " 等" : ""}。请先重新加载后台并确认改动后再同步。`,
+			);
+			error.code = "CONFLICT";
+			throw error;
+		}
 		const result = await this.repo.commit({
 			message,
 			puts,
@@ -324,6 +354,12 @@ export class SyncService {
 				pending: this.db.outboxRows().length,
 				lastSync: this.getLastSync(),
 			};
+		}
+		for (const [filePath, content] of Object.entries(puts)) {
+			this.db.setBaseline(filePath, gitBlobSha(content));
+		}
+		for (const filePath of deletes) {
+			this.db.deleteBaseline(filePath);
 		}
 		const uploads = Object.keys(puts)
 			.filter((filePath) => filePath.startsWith("public/uploads/"))
@@ -355,6 +391,9 @@ export class SyncService {
 				synced: false,
 				pending: this.db.outboxRows().length,
 				error: error.message || String(error),
+				code: error.code || "SYNC_FAILED",
+				conflict: error.code === "CONFLICT",
+				timeout: error.code === "ETIMEDOUT",
 				lastSync: this.getLastSync(),
 			};
 		}

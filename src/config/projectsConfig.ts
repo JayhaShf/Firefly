@@ -1,3 +1,4 @@
+// 由后台「项目」管理，源数据在 ./generated/projects.json。
 import generated from "./generated/projects.json";
 
 export type ProjectLinkItem = {

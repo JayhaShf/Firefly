@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { EXT_MIME } from "./media.js";
+import { EXT_MIME, validateUploadedContent } from "./media.js";
 import { isAssetFilePath } from "./repo.js";
 import { JSON_SETTING_FILES } from "./settings.js";
 
@@ -193,11 +193,43 @@ export async function listAssets(
 	return applyPendingOverlay(remoteAssets, db);
 }
 
+async function pruneAssetCache(dataDir, maxBytes) {
+	const cacheDir = path.join(dataDir, "asset-cache");
+	let entries;
+	try {
+		entries = await fs.readdir(cacheDir, { withFileTypes: true });
+	} catch (error) {
+		if (error.code === "ENOENT") return;
+		throw error;
+	}
+	const files = [];
+	let total = 0;
+	for (const entry of entries) {
+		if (!entry.isFile()) continue;
+		const filePath = path.join(cacheDir, entry.name);
+		try {
+			const stat = await fs.stat(filePath);
+			files.push({ filePath, size: stat.size, mtimeMs: stat.mtimeMs });
+			total += stat.size;
+		} catch {
+			// 忽略并发删除的文件
+		}
+	}
+	if (total <= maxBytes) return;
+	files.sort((a, b) => a.mtimeMs - b.mtimeMs);
+	for (const file of files) {
+		if (total <= maxBytes) break;
+		await fs.rm(file.filePath, { force: true }).catch(() => {});
+		total -= file.size;
+	}
+}
+
 export async function readAssetBytes({
 	repoClient,
 	dataDir,
 	asset,
 	db = null,
+	maxCacheBytes = 128 * 1024 * 1024,
 }) {
 	if (db) {
 		const pending = db.getOutboxByPath(asset.path);
@@ -223,12 +255,13 @@ export async function readAssetBytes({
 	}
 	const buffer = await repoClient.getFileBuffer(asset.path);
 	if (!buffer) return null;
-	if (cacheFile) {
+	if (cacheFile && buffer.length <= maxCacheBytes) {
 		try {
 			await fs.mkdir(path.dirname(cacheFile), { recursive: true });
 			const tempFile = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
 			await fs.writeFile(tempFile, buffer);
 			await fs.rename(tempFile, cacheFile);
+			await pruneAssetCache(dataDir, maxCacheBytes);
 		} catch (error) {
 			console.warn("[assets] cache write failed:", error.message);
 		}
@@ -321,6 +354,7 @@ export async function replaceAsset({
 			400,
 		);
 	}
+	validateUploadedContent(targetExt, buffer);
 	db.enqueuePut(repoPath, buffer, `chore: 替换站点资源 ${repoPath}`);
 	const fresh = await listAssets(repoClient, { db });
 	const asset = fresh.find((item) => item.path === repoPath) || {

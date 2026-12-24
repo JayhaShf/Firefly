@@ -2,8 +2,8 @@
 	"title": "",
 	"description": "",
 	"favicon": {
-		"enabled": true,
-		"api": "https://a.favicon.im/{domain}"
+		"enabled": false,
+		"api": ""
 	},
 	"groups": [
 		{

@@ -1,3 +1,4 @@
+// 由后台「关于页」管理，源数据在 ./generated/about.json。
 import generated from "./generated/about.json";
 
 const raw = generated as {

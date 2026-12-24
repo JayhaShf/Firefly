@@ -49,8 +49,13 @@ import {
 } from "@/utils/schema-utils";
 import { url } from "@/utils/url-utils";
 
+const hasEnabledSponsorMethod = sponsorConfig.methods.some(
+	(method) => method.enabled,
+);
 const showSponsorButton =
-	sponsorConfig.showButtonInPost && siteConfig.pages.sponsor;
+	sponsorConfig.showButtonInPost &&
+	siteConfig.pages.sponsor &&
+	hasEnabledSponsorMethod;
 const showPostActionCard = siteConfig.post.share || showSponsorButton;
 
 export async function getStaticPaths() {
@@ -446,8 +451,7 @@ const seriesData = await getSeriesPosts(entry);
                     <div class="flex items-center gap-3 flex-1">
                       <div class="h-12 w-12 rounded-lg bg-(--btn-regular-bg) flex items-center justify-center text-(--btn-content) shrink-0">
                         <Icon
-                          name={sponsorConfig.showButtonInPost &&
-                          siteConfig.pages.sponsor
+                          name={showSponsorButton
                             ? "material-symbols:favorite"
                             : "material-symbols:share"}
                           class="text-2xl"
@@ -456,14 +460,14 @@ const seriesData = await getSeriesPosts(entry);
                       <div>
                         <h3 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-1">
                           {
-                            sponsorConfig.showButtonInPost && siteConfig.pages.sponsor
+                            showSponsorButton
                               ? i18n(I18nKey.sponsorButton)
                               : i18n(I18nKey.shareOnSocial)
                           }
                         </h3>
                         <p class="text-sm text-neutral-600 dark:text-neutral-400">
                           {
-                            sponsorConfig.showButtonInPost && siteConfig.pages.sponsor
+                            showSponsorButton
                               ? i18n(I18nKey.sponsorButtonText)
                               : i18n(I18nKey.shareOnSocialDescription)
                           }
@@ -536,8 +540,7 @@ const seriesData = await getSeriesPosts(entry);
                     <div class="flex items-center gap-3 flex-1">
                       <div class="h-12 w-12 rounded-lg bg-(--btn-regular-bg) flex items-center justify-center text-(--btn-content) shrink-0">
                         <Icon
-                          name={sponsorConfig.showButtonInPost &&
-                          siteConfig.pages.sponsor
+                          name={showSponsorButton
                             ? "material-symbols:favorite"
                             : "material-symbols:share"}
                           class="text-2xl"
@@ -546,14 +549,14 @@ const seriesData = await getSeriesPosts(entry);
                       <div>
                         <h3 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-1">
                           {
-                            sponsorConfig.showButtonInPost && siteConfig.pages.sponsor
+                            showSponsorButton
                               ? i18n(I18nKey.sponsorButton)
                               : i18n(I18nKey.shareOnSocial)
                           }
                         </h3>
                         <p class="text-sm text-neutral-600 dark:text-neutral-400">
                           {
-                            sponsorConfig.showButtonInPost && siteConfig.pages.sponsor
+                            showSponsorButton
                               ? i18n(I18nKey.sponsorButtonText)
                               : i18n(I18nKey.shareOnSocialDescription)
                           }

@@ -6,9 +6,11 @@
 	"engines": {
 		"node": ">=22.23.4"
 	},
+	"packageManager": "pnpm@12.23.0",
 	"scripts": {
 		"start": "node src/server.js",
-		"dev": "node --watch src/server.js"
+		"dev": "node --watch src/server.js",
+		"test": "node --test"
 	},
 	"dependencies": {
 		"marked": "^18.2.1",

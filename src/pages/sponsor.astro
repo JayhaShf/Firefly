@@ -10,8 +10,10 @@ import { getLqipProps } from "@/utils/lqip-utils";
 import { url } from "@/utils/url-utils";
 import "@/styles/pages/sponsor.css";
 
-// 检查页面是否启用
-if (!siteConfig.pages.sponsor) {
+const enabledMethods = sponsorConfig.methods.filter((method) => method.enabled);
+
+// 页面未启用或没有可展示的打赏方式时返回 404，避免展示空页面
+if (!siteConfig.pages.sponsor || enabledMethods.length === 0) {
 	return Astro.redirect("/404/");
 }
 
@@ -24,7 +26,6 @@ const isCommentEnabled =
 const title = sponsorConfig.title || i18n(I18nKey.sponsorTitle);
 const description =
 	sponsorConfig.description || i18n(I18nKey.sponsorDescription);
-const enabledMethods = sponsorConfig.methods.filter((method) => method.enabled);
 const sponsors = sponsorConfig.sponsors || [];
 const showSponsorsList = sponsorConfig.showSponsorsList !== false;
 
@@ -109,12 +110,6 @@ function getQrLqipProps(qrCode: string) {
                       </div>
                     ))}
         </div>
-        {enabledMethods.length === 0 && (
-          <div class="flex flex-col items-center justify-center py-12 rounded-lg border border-dashed border-(--card-border) text-neutral-400 dark:text-neutral-500">
-            <Icon name="material-symbols:favorite-outline" class="text-4xl mb-3 opacity-60" />
-            <p class="text-sm">暂未配置打赏方式，可在后台「打赏」页面启用或添加。</p>
-          </div>
-        )}
       </div>
     </div>
   </div>

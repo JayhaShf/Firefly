@@ -11,7 +11,12 @@ import SidebarTOC from "@/components/widget/SidebarTOC.astro";
 import SiteInfo from "@/components/widget/SiteInfo.astro";
 import SiteStats from "@/components/widget/SiteStats.astro";
 import Tags from "@/components/widget/Tags.astro";
-import { sidebarLayoutConfig } from "@/config";
+import {
+	dynamicConfig,
+	dynamicItems,
+	sidebarLayoutConfig,
+	siteConfig,
+} from "@/config";
 import type {
 	MobileBottomComponentConfig,
 	WidgetComponentConfig,
@@ -161,9 +166,19 @@ const { topComponents, stickyComponents } = !isMobileBottom
 	? getComponentsByPosition(filteredComponents)
 	: { topComponents: [], stickyComponents: [] };
 const bottomComponents = isMobileBottom ? filteredComponents : [];
-const hasInitiallyVisibleTopComponents = topComponents.some(
-	isComponentInitiallyVisible,
-);
+const hasWidgetContent = (
+	config: WidgetComponentConfig | MobileBottomComponentConfig,
+): boolean => {
+	if (!isComponentInitiallyVisible(config)) return false;
+	if (config.type === "dynamic") {
+		return (
+			siteConfig.pages.dynamic &&
+			(Boolean(dynamicConfig.memos?.enable) || dynamicItems.length > 0)
+		);
+	}
+	return true;
+};
+const hasInitiallyVisibleTopComponents = topComponents.some(hasWidgetContent);
 ---
 
 {

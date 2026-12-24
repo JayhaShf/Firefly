@@ -200,7 +200,14 @@ GITHUB_TOKEN=你的 Fine-grained PAT
 SESSION_TTL_DAYS=30
 MAX_UPLOAD_MB=15
 MAX_BODY_MB=25
+MAX_MEDIA_MB=512
+MAX_ASSET_CACHE_MB=128
+MAX_UNDO_MB=64
+MAX_UNDO_ITEMS=50
+GITHUB_TIMEOUT_MS=15000
 ```
+
+后端安全护栏：GitHub API/OAuth 请求设有 15 秒超时（`GITHUB_TIMEOUT_MS` 可调）；同步前校验远端文件版本，若文件被外部修改会返回 409 并停止覆盖；媒体上传拒绝 SVG、检查文件签名与单文件/总量上限（`MAX_UPLOAD_MB` / `MAX_MEDIA_MB`）；远端资源缓存与撤回内存分别受 `MAX_ASSET_CACHE_MB`、`MAX_UNDO_MB` / `MAX_UNDO_ITEMS` 限制。
 
 不要设置 `DEV_LOGIN=1`，生产环境必须关闭。
 
@@ -208,6 +215,7 @@ MAX_BODY_MB=25
 
 ```bash
 cd /opt/firefly/backend
+mkdir -p data && sudo chown -R 1000:1000 data
 docker compose up -d --build
 docker compose ps
 docker compose logs -f
@@ -326,7 +334,7 @@ docker compose start
 | `blog.jayha.top` 仍显示旧博客 | DNSPod 的 `blog` 记录还没改/缓存未过期；旧仓库 Pages 仍声明自定义域名，需移除 |
 | 图片上传成功但线上 404 | 前端尚未重新构建完成；确认 `public/uploads/` 已出现在 GitHub 仓库并重新部署 |
 | Vercel/Cloudflare 构建失败提示 Node 版本 | 设置 `NODE_VERSION=22`（或 24）；本仓库要求 Node `>=22.23.4` |
-| 平台构建失败提示 npx 不存在 | 本仓库 `pnpm build` 依赖 `npx`，部署平台标准镜像自带；本地构建请安装完整 Node.js（带 npm/npx） |
+| 平台构建失败提示 npx 不存在 | 构建脚本已改用 `pnpm exec`；请确保使用仓库要求的 pnpm 12.23.0 与 Node.js >= 22.23.4 |
 | 后台启动失败，提示缺少 `src/config/generated/*.json` | 先确认最新提交已推到 GitHub，且 `GITHUB_TOKEN` 有 Contents 读取权限 |
 | `admin.jayha.top` 打不开 HTTPS | 检查 `admin` A 记录、VPS 80/443 端口、Caddy 日志 `journalctl -u caddy -n 50` |
 

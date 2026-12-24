@@ -19,6 +19,22 @@ export const FOOTER_FILE = "src/config/FooterConfig.html";
 
 export const SETTING_KEYS = [...Object.keys(JSON_SETTING_FILES), "footer"];
 
+// 递归收集配置里引用的 /uploads/ 资源路径，后台保存前用仓库实际文件校验
+export function collectUploadReferences(value, refs = new Set()) {
+	if (typeof value === "string") {
+		if (value.startsWith("/uploads/")) {
+			const normalized = value.split(/[?#]/)[0];
+			if (normalized.length > "/uploads/".length) refs.add(normalized);
+		}
+	} else if (Array.isArray(value)) {
+		for (const item of value) collectUploadReferences(item, refs);
+	} else if (isPlainObject(value)) {
+		for (const item of Object.values(value))
+			collectUploadReferences(item, refs);
+	}
+	return [...refs].sort();
+}
+
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function isPlainObject(value) {
