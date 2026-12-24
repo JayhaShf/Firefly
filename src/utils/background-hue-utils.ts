@@ -180,7 +180,17 @@ export async function applyBackgroundHue(options?: {
 
 	const src = image.currentSrc || image.src;
 	if (!src) return;
-	if (!options?.force && src === appliedSrc) return;
+	if (!options?.force && src === appliedSrc) {
+		const cachedHue = HUE_CACHE.get(src);
+		if (cachedHue === undefined || cachedHue === null) return;
+		const currentHue = document.documentElement.style
+			.getPropertyValue("--hue")
+			.trim();
+		if (currentHue !== String(cachedHue)) {
+			applyHueToDocument(cachedHue);
+		}
+		return;
+	}
 
 	const currentRequest = ++requestId;
 	const ready = await waitForImageReady(image);
@@ -216,6 +226,14 @@ export function initBackgroundHue(): void {
 	if (initialized || typeof window === "undefined") return;
 	initialized = true;
 	scheduleBackgroundHue();
+	const bindSwupPageView = (): void => {
+		window.swup?.hooks?.on?.("page:view", scheduleBackgroundHue);
+	};
+	if (window.swup?.hooks) {
+		bindSwupPageView();
+	} else {
+		document.addEventListener("swup:enable", bindSwupPageView, { once: true });
+	}
 	window.setTimeout(scheduleBackgroundHue, 350);
 	window.setTimeout(scheduleBackgroundHue, 1200);
 	document.addEventListener("astro:page-load", scheduleBackgroundHue);

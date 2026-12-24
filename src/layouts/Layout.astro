@@ -363,6 +363,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
       define:vars={{
         PAGE_WIDTH,
         configHue,
+        autoHue: siteConfig.themeColor.autoHue !== false,
         defaultMode: siteConfig.themeColor.defaultMode ?? "light",
         defaultWallpaperMode: backgroundWallpaper.mode,
         isWallpaperSwitchable:
@@ -415,8 +416,14 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
         isDark ? darkTheme : lightTheme
       );
 
-      // Load the hue from local storage
-      const hue = localStorage.getItem("hue") || configHue;
+      // Load the hue from local storage; when auto hue is enabled, reuse the
+      // runtime hue already applied to ConfigCarrier so Swup head updates do not
+      // reset --hue back to the configured default.
+      const storedHue = localStorage.getItem("hue");
+      const runtimeHue = autoHue
+        ? document.getElementById("config-carrier")?.dataset.hue
+        : null;
+      const hue = storedHue || runtimeHue || configHue;
       document.documentElement.style.setProperty("--hue", hue);
       // 首帧先匹配深浅背景，BrowserChrome 随后同步实际计算后的主题底色。
       const browserThemeMeta = document.querySelector('meta[name="theme-color"]');
