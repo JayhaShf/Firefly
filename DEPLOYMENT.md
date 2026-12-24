@@ -215,12 +215,10 @@ GITHUB_TIMEOUT_MS=15000
 
 ```bash
 cd /opt/firefly/backend
-mkdir -p data && sudo chown -R 1000:1000 data
 docker compose up -d --build
-docker compose ps
-docker compose logs -f
-curl -s http://127.0.0.1:8787/healthz
 ```
+
+> 镜像入口脚本会先修正挂载到 `/data` 的目录权限，然后以非 root 的 `node` 用户（uid 1000）运行应用，因此不需要手动 `chown`；如果日志仍提示无法写入 `/data`，再手动执行 `sudo chown -R 1000:1000 ./data` 并重启容器。
 
 首次启动时后端会：
 
@@ -336,6 +334,8 @@ docker compose start
 | Vercel/Cloudflare 构建失败提示 Node 版本 | 设置 `NODE_VERSION=22`（或 24）；本仓库要求 Node `>=22.23.4` |
 | 平台构建失败提示 npx 不存在 | 构建脚本已改用 `pnpm exec`；请确保使用仓库要求的 pnpm 12.23.0 与 Node.js >= 22.23.4 |
 | 后台启动失败，提示缺少 `src/config/generated/*.json` | 先确认最新提交已推到 GitHub，且 `GITHUB_TOKEN` 有 Contents 读取权限 |
+| 容器构建时下载依赖失败 | 通过 `NPM_REGISTRY` 指定可访问的 npm 镜像（默认官方源），例如 `NPM_REGISTRY=https://registry.npmmirror.com docker compose up -d --build` |
+| `admin.jayha.top` 返回 502 | Nginx/Caddy 反代目标未监听：在 VPS 执行 `cd /opt/firefly/backend && docker compose ps && docker compose logs --tail=100` 查看容器状态；若容器反复重启，优先检查 `.env`、数据目录权限与 GitHub 网络 |
 | `admin.jayha.top` 打不开 HTTPS | 检查 `admin` A 记录、VPS 80/443 端口、Caddy 日志 `journalctl -u caddy -n 50` |
 
 ## 10. 当前仓库已完成的准备工作
