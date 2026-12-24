@@ -24,6 +24,11 @@ class FakeRepo {
 		return result;
 	}
 
+	async getFileBuffer(filePath) {
+		const content = this.files.get(filePath);
+		return content === undefined ? null : Buffer.from(content);
+	}
+
 	async commit({ puts, deletes }) {
 		this.commits += 1;
 		for (const [filePath, content] of Object.entries(puts)) {
@@ -74,6 +79,47 @@ test("sync refuses to overwrite files changed externally", async () => {
 		assert.equal(repo.commits, 0);
 		assert.equal(repo.files.get("src/a.txt"), "external-change");
 		assert.equal(db.outboxRows().length, 1);
+	});
+});
+
+test("conflicts can be refreshed to keep local changes", async () => {
+	await withDb(async (db) => {
+		const repo = new FakeRepo({ "src/a.txt": "base" });
+		db.setBaseline("src/a.txt", gitBlobSha("base"));
+		db.enqueuePut("src/a.txt", "local-change", "chore: update a");
+		repo.files.set("src/a.txt", "external-change");
+		const sync = new SyncService({ db, repoClient: repo, config: {} });
+		const info = await sync.getConflicts();
+		assert.equal(info.conflicts.length, 1);
+		const resolved = await sync.resolveConflicts("use_local");
+		assert.equal(resolved.resolved[0], "src/a.txt");
+		assert.equal(db.outboxRows().length, 1);
+		assert.equal(db.getBaseline("src/a.txt"), gitBlobSha("external-change"));
+		const flushed = await sync.flush();
+		assert.equal(flushed.ok, true);
+		assert.equal(repo.files.get("src/a.txt"), "local-change");
+	});
+});
+
+test("use_remote restores remote settings and clears conflicting outbox rows", async () => {
+	await withDb(async (db) => {
+		const footerPath = "src/config/FooterConfig.html";
+		const repo = new FakeRepo({ [footerPath]: "<footer>remote</footer>" });
+		db.setSetting("footer", "<footer>base</footer>");
+		db.setBaseline(footerPath, gitBlobSha("<footer>base</footer>"));
+		db.enqueuePut(footerPath, "<footer>local</footer>", "chore: update footer");
+		repo.files.set(footerPath, "<footer>remote</footer>");
+		const sync = new SyncService({ db, repoClient: repo, config: {} });
+		const resolved = await sync.resolveConflicts("use_remote");
+		assert.equal(resolved.reloadRequired, true);
+		assert.equal(resolved.pending, 0);
+		assert.equal(db.getSetting("footer"), "<footer>remote</footer>");
+		assert.equal(
+			db.getBaseline(footerPath),
+			gitBlobSha("<footer>remote</footer>"),
+		);
+		const info = await sync.getConflicts();
+		assert.equal(info.conflicts.length, 0);
 	});
 });
 

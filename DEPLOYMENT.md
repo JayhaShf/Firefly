@@ -207,7 +207,7 @@ MAX_UNDO_ITEMS=50
 GITHUB_TIMEOUT_MS=15000
 ```
 
-后端安全护栏：GitHub API/OAuth 请求设有 15 秒超时（`GITHUB_TIMEOUT_MS` 可调）；同步前校验远端文件版本，若文件被外部修改会返回 409 并停止覆盖；媒体上传拒绝 SVG、检查文件签名与单文件/总量上限（`MAX_UPLOAD_MB` / `MAX_MEDIA_MB`）；远端资源缓存与撤回内存分别受 `MAX_ASSET_CACHE_MB`、`MAX_UNDO_MB` / `MAX_UNDO_ITEMS` 限制。
+后端安全护栏：GitHub API/OAuth 请求设有 15 秒超时（`GITHUB_TIMEOUT_MS` 可调）；同步前校验远端文件版本，若文件被外部修改会返回 409 并停止覆盖；后台同步列表会展开冲突详情，可选择「拉取远端（放弃本地改动）」恢复为远端版本，或「保留本地并刷新基线」后重新同步；媒体上传拒绝 SVG、检查文件签名与单文件/总量上限（`MAX_UPLOAD_MB` / `MAX_MEDIA_MB`）；远端资源缓存与撤回内存分别受 `MAX_ASSET_CACHE_MB`、`MAX_UNDO_MB` / `MAX_UNDO_ITEMS` 限制。
 
 不要设置 `DEV_LOGIN=1`，生产环境必须关闭。
 

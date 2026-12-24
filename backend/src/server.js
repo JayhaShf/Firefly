@@ -418,6 +418,41 @@ async function handleRequest(req, res) {
 			return;
 		}
 
+		if (pathname === "/api/sync/conflicts" && method === "GET") {
+			try {
+				const result = await sync.getConflicts();
+				sendJson(res, 200, result);
+			} catch (error) {
+				sendJson(res, error.code === "ETIMEDOUT" ? 504 : 502, {
+					error: error.message || "读取同步冲突失败",
+					code: error.code || "SYNC_FAILED",
+					timeout: error.code === "ETIMEDOUT",
+				});
+			}
+			return;
+		}
+
+		if (pathname === "/api/sync/resolve" && method === "POST") {
+			const body = await readBody(req, config.maxBodyBytes);
+			const strategy = body.strategy;
+			if (!["use_remote", "use_local"].includes(strategy)) {
+				throw new HttpError(400, "不支持的冲突解决方式");
+			}
+			try {
+				const result = await sync.resolveConflicts(strategy);
+				if (result.reloadRequired) invalidateAssetCache();
+				sendJson(res, 200, result);
+			} catch (error) {
+				sendJson(res, error.code === "ETIMEDOUT" ? 504 : error.status || 502, {
+					error: error.message || "解决同步冲突失败",
+					code: error.code || "SYNC_FAILED",
+					timeout: error.code === "ETIMEDOUT",
+					strategy,
+				});
+			}
+			return;
+		}
+
 		if (pathname === "/api/sync" && method === "POST") {
 			const result = await sync.attemptFlush();
 			if (result.ok) invalidateAssetCache();

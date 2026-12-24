@@ -37,15 +37,10 @@ const FIELD_LABELS = {
 	albums: "相册列表",
 	id: "唯一标识",
 	photos: "照片地址列表",
-	cover: "封面图",
 	password: "访问密码",
 	passwordHint: "密码提示",
-	columnWidth: "瀑布流最小列宽 (px)",
 	label: "按钮文字",
-	date: "日期",
 	location: "地点",
-	favicon: "favicon 设置",
-	api: "favicon 接口地址",
 	site_url: "站点 URL",
 	siteStartDate: "站点开始日期",
 	themeColor: "主题色",
@@ -1217,6 +1212,16 @@ async function openSyncModal() {
 			if (data.lastSync) state.sync.lastSync = data.lastSync;
 			updateSyncUI();
 		}
+		let conflicts = [];
+		let conflictError = "";
+		if (data.items?.length) {
+			try {
+				const conflictData = await api("/api/sync/conflicts");
+				conflicts = conflictData.conflicts || [];
+			} catch (error) {
+				conflictError = error.message;
+			}
+		}
 		body.replaceChildren();
 		if (!data.items?.length) {
 			body.append(el("div", { class: "empty-state", text: "同步列表为空。" }));
@@ -1224,6 +1229,74 @@ async function openSyncModal() {
 		}
 		syncBtn.disabled = false;
 		syncBtn.textContent = `立即同步（${data.items.length}）`;
+		if (conflicts.length || conflictError) {
+			const conflictBox = el("div", { class: "sync-conflict" });
+			conflictBox.append(
+				el("div", {
+					class: "sync-item-title",
+					text: "检测到远端文件已被外部修改，同步已暂停",
+				}),
+				el("div", {
+					class: "muted small",
+					text: "请选择拉取远端版本（放弃冲突路径的本地改动），或保留本地改动并刷新基线后重新同步。",
+				}),
+			);
+			if (conflictError) {
+				conflictBox.append(
+					el("div", {
+						class: "sync-item-path",
+						text: `读取冲突失败：${conflictError}`,
+					}),
+				);
+			}
+			if (conflicts.length) {
+				const shortSha = (value) =>
+					value ? String(value).slice(0, 7) : "不存在";
+				const details = el("details", { class: "sync-conflict-details" });
+				details.append(
+					el("summary", { text: `查看冲突详情（${conflicts.length} 个文件）` }),
+				);
+				for (const item of conflicts) {
+					details.append(
+						el(
+							"div",
+							{ class: "sync-conflict-item" },
+							el("div", { class: "sync-item-path", text: item.path }),
+							el("div", {
+								class: "muted small",
+								text: `本地基线: ${shortSha(item.baseline)} · 远端版本: ${shortSha(item.remote)}`,
+							}),
+						),
+					);
+				}
+				conflictBox.append(
+					details,
+					el(
+						"div",
+						{ class: "actions sync-conflict-actions" },
+						el("button", {
+							type: "button",
+							class: "btn",
+							text: "重新检测",
+							on: { click: () => openSyncModal() },
+						}),
+						el("button", {
+							type: "button",
+							class: "btn",
+							text: "拉取远端（放弃本地改动）",
+							on: { click: () => resolveSyncConflict("use_remote") },
+						}),
+						el("button", {
+							type: "button",
+							class: "btn",
+							text: "保留本地并刷新基线",
+							on: { click: () => resolveSyncConflict("use_local") },
+						}),
+					),
+				);
+			}
+			body.append(conflictBox);
+		}
 		for (const item of data.items) {
 			const isDelete = item.action === "delete";
 			body.append(
@@ -1268,6 +1341,48 @@ async function openSyncModal() {
 	}
 }
 
+async function resolveSyncConflict(strategy) {
+	const isRemote = strategy === "use_remote";
+	const confirmed = window.confirm(
+		isRemote
+			? "将拉取远端文件并放弃冲突路径的本地待同步改动，确定继续？"
+			: "将保留本地改动并刷新基线，下次同步会使用本地版本覆盖远端文件，确定继续？",
+	);
+	if (!confirmed) return;
+	try {
+		const result = await api("/api/sync/resolve", {
+			method: "POST",
+			body: { strategy },
+		});
+		closeSyncModal();
+		if (state.sync) {
+			if (typeof result.pending === "number")
+				state.sync.pending = result.pending;
+			delete state.sync.lastError;
+		}
+		if (isRemote && result.reloadRequired) {
+			await loadBootstrap();
+			renderAppShell();
+			toast(
+				`已拉取远端版本，解决 ${result.resolved?.length || 0} 个同步冲突`,
+				"ok",
+				4200,
+			);
+		} else {
+			updateSyncUI();
+			toast(
+				`已刷新 ${result.resolved?.length || 0} 个文件的同步基线`,
+				"ok",
+				4200,
+			);
+			await openSyncModal();
+		}
+	} catch (error) {
+		toast(`解决冲突失败：${error.message}`, "error", 6500);
+		if (error.status === 409 || error.status === 422) await openSyncModal();
+	}
+}
+
 async function refreshAfterSync() {
 	state.assetEpoch = Date.now();
 	try {
@@ -1297,8 +1412,12 @@ async function syncNow() {
 				ok: false,
 				pending: data.pending ?? state.sync?.pending ?? 0,
 				error: data.error || `同步失败 (${response.status})`,
+				conflict: Boolean(data.conflict),
+				timeout: Boolean(data.timeout),
+				code: data.code || null,
 				lastSync: data.lastSync,
 			});
+			if (data.conflict) await openSyncModal();
 		} else {
 			if (state.sync) {
 				state.sync.pending = data.pending ?? 0;

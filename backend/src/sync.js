@@ -1,11 +1,27 @@
-import { POSTS_DIR, pruneLegacySamplePosts, seedPosts } from "./posts.js";
+import path from "node:path";
+import { EXT_MIME } from "./media.js";
+import {
+	POSTS_DIR,
+	parsePostFile,
+	pruneLegacySamplePosts,
+	seedPosts,
+} from "./posts.js";
 import { gitBlobSha } from "./repo.js";
 import {
 	FOOTER_FILE,
 	JSON_SETTING_FILES,
 	mergeSettingDefaults,
 	serializeSetting,
+	validateSetting,
 } from "./settings.js";
+
+function settingKeyForPath(filePath) {
+	if (filePath === FOOTER_FILE) return "footer";
+	for (const [key, value] of Object.entries(JSON_SETTING_FILES)) {
+		if (value === filePath) return key;
+	}
+	return null;
+}
 
 function collectWebpUploadPaths(value, result) {
 	if (typeof value === "string") {
@@ -280,6 +296,165 @@ export class SyncService {
 			queued: true,
 			pending: this.db.outboxRows().length,
 			lastSync: this.getLastSync(),
+		};
+	}
+
+	async getConflicts() {
+		const rows = this.db.outboxRows();
+		if (!rows.length) return { ok: true, pending: 0, conflicts: [] };
+		const lastActionByPath = new Map();
+		for (const row of rows) lastActionByPath.set(row.path, row.action);
+		const paths = [...lastActionByPath.keys()];
+		const remoteRevisions = await this.repo.getFileRevisions(paths);
+		const conflicts = [];
+		for (const filePath of paths) {
+			const baseline = this.db.getBaseline(filePath);
+			const remote = remoteRevisions[filePath] ?? null;
+			if (baseline !== remote) {
+				conflicts.push({
+					path: filePath,
+					action: lastActionByPath.get(filePath),
+					baseline,
+					remote,
+				});
+			}
+		}
+		return { ok: true, pending: rows.length, conflicts };
+	}
+
+	async _applyRemoteState(filePath, buffer) {
+		const settingKey = settingKeyForPath(filePath);
+		if (settingKey) {
+			if (!buffer) {
+				this.db.deleteSetting(settingKey);
+				return;
+			}
+			const text = buffer.toString("utf8");
+			if (settingKey === "footer") {
+				this.db.setSetting("footer", text);
+				return;
+			}
+			let parsed;
+			try {
+				parsed = JSON.parse(text);
+				parsed = validateSetting(settingKey, parsed, parsed);
+			} catch (error) {
+				const invalid = new Error(
+					`远端 ${filePath} 内容无效，无法拉取：${error.message}`,
+				);
+				invalid.status = 422;
+				throw invalid;
+			}
+			this.db.setSetting(settingKey, serializeSetting(settingKey, parsed));
+			return;
+		}
+
+		if (filePath.startsWith(`${POSTS_DIR}/`)) {
+			const relativePath = filePath.slice(POSTS_DIR.length + 1);
+			if (!buffer) {
+				this.db.deletePost(relativePath);
+				return;
+			}
+			const post = parsePostFile(relativePath, buffer.toString("utf8"));
+			const existing = this.db.getPost(relativePath);
+			if (existing) this.db.updatePost(relativePath, post);
+			else this.db.insertPost(post);
+			return;
+		}
+
+		if (filePath.startsWith("public/uploads/")) {
+			const filename = filePath.slice("public/uploads/".length);
+			const existing = this.db.getMedia(filename);
+			if (!buffer) {
+				this.db.deleteMedia(filename);
+				return;
+			}
+			const ext = path.posix.extname(filename).toLowerCase();
+			const createdAt = existing?.created_at || new Date().toISOString();
+			if (existing) this.db.deleteMedia(filename);
+			this.db.insertMedia({
+				filename,
+				mime: EXT_MIME[ext] || "application/octet-stream",
+				size: buffer.length,
+				data: buffer,
+				synced: true,
+				createdAt,
+			});
+		}
+		// 其余站点资源直接从仓库读取，无需写入数据库
+	}
+
+	async resolveConflicts(strategy) {
+		if (!["use_remote", "use_local"].includes(strategy)) {
+			const error = new Error("不支持的冲突解决方式");
+			error.status = 400;
+			throw error;
+		}
+		const info = await this.getConflicts();
+		if (!info.conflicts.length) {
+			return {
+				ok: true,
+				strategy,
+				resolved: [],
+				pending: info.pending,
+				message: "当前没有同步冲突",
+			};
+		}
+		const resolvePaths = info.conflicts.map((item) => item.path);
+		if (strategy === "use_local") {
+			for (const conflict of info.conflicts) {
+				if (conflict.remote) {
+					this.db.setBaseline(conflict.path, conflict.remote);
+				} else {
+					this.db.deleteBaseline(conflict.path);
+				}
+			}
+			return {
+				ok: true,
+				strategy,
+				resolved: resolvePaths,
+				pending: this.db.outboxRows().length,
+			};
+		}
+
+		const remoteContents = new Map();
+		for (const conflict of info.conflicts) {
+			if (!conflict.remote) {
+				remoteContents.set(conflict.path, null);
+				continue;
+			}
+			const buffer = await this.repo.getFileBuffer(conflict.path);
+			if (!buffer) {
+				const error = new Error(`读取远端文件失败：${conflict.path}`);
+				error.status = 502;
+				throw error;
+			}
+			remoteContents.set(conflict.path, buffer);
+		}
+
+		const rowsByPath = new Map();
+		for (const row of this.db.outboxRows()) {
+			const list = rowsByPath.get(row.path) || [];
+			list.push(row.id);
+			rowsByPath.set(row.path, list);
+		}
+		for (const conflict of info.conflicts) {
+			const buffer = remoteContents.get(conflict.path) ?? null;
+			await this._applyRemoteState(conflict.path, buffer);
+			if (buffer) {
+				this.db.setBaseline(conflict.path, gitBlobSha(buffer));
+			} else {
+				this.db.deleteBaseline(conflict.path);
+			}
+			const ids = rowsByPath.get(conflict.path) || [];
+			if (ids.length) this.db.deleteOutboxRows(ids);
+		}
+		return {
+			ok: true,
+			strategy,
+			resolved: resolvePaths,
+			pending: this.db.outboxRows().length,
+			reloadRequired: true,
 		};
 	}
 

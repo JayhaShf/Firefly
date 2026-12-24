@@ -139,6 +139,10 @@ export class AdminDb {
 			.run(key, value, nowIso());
 	}
 
+	deleteSetting(key) {
+		this.raw.prepare("DELETE FROM settings WHERE key = ?").run(key);
+	}
+
 	allSettings() {
 		const rows = this.raw.prepare("SELECT key, value FROM settings").all();
 		return Object.fromEntries(rows.map((row) => [row.key, row.value]));

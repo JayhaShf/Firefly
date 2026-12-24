@@ -287,6 +287,9 @@ export default defineConfig({
 				if (pathname === "/booknav/" && !siteConfig.pages.booknav) {
 					return false;
 				}
+				if (pathname.startsWith("/projects/") && !siteConfig.pages.projects) {
+					return false;
+				}
 				if (pathname === "/bilibili/" && !siteConfig.pages.bilibili) {
 					return false;
 				}
