@@ -10,7 +10,7 @@ A personal Astro blog built on the [Firefly](https://github.com/CuteLeaf/Firefly
 
 ## What is customized
 
-- Monochrome cicada logo, neutral UI palette, auto-hue theme color and RGB picker, light/dark modes.
+- Monochrome cicada logo, neutral UI palette, auto RGB theme color and RGB picker, light/dark modes.
 - Admin backend with Markdown editor/preview, post/category/tag management, media upload with crop and per-purpose WebP/PNG optimization, 2-minute undo for deletes.
 - Manual sync queue: saving in admin only updates generated config JSON and SQLite outbox; GitHub is updated when "立即同步" is clicked.
 - JSON-driven pages: dynamic, projects, gallery (including encrypted albums), bookmark navigation, about, friends, sponsor, announcement, comments, music, wallpaper.

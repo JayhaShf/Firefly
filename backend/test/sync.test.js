@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { AdminDb } from "../src/db.js";
-import { gitBlobSha } from "../src/repo.js";
-import { SyncService } from "../src/sync.js";
+import { gitBlobSha, LocalRepoClient } from "../src/repo.js";
+import { serializeSetting } from "../src/settings.js";
+import { SyncService, seedFromRepo } from "../src/sync.js";
 
 class FakeRepo {
 	mode = "local";
@@ -120,6 +122,37 @@ test("use_remote restores remote settings and clears conflicting outbox rows", a
 		);
 		const info = await sync.getConflicts();
 		assert.equal(info.conflicts.length, 0);
+	});
+});
+
+test("legacy hue theme settings migrate to RGB during repo seed", async () => {
+	await withDb(async (db) => {
+		const repoRoot = path.resolve(
+			path.dirname(fileURLToPath(import.meta.url)),
+			"../..",
+		);
+		const site = JSON.parse(
+			readFileSync(
+				path.join(repoRoot, "src/config/generated/site.json"),
+				"utf8",
+			),
+		);
+		site.themeColor = {
+			hue: 165,
+			defaultMode: "system",
+			autoHue: false,
+		};
+		db.setSetting("site", serializeSetting("site", site));
+		await seedFromRepo(db, new LocalRepoClient(repoRoot));
+		const migrated = JSON.parse(db.getSetting("site"));
+		assert.deepEqual(migrated.themeColor.rgb, {
+			r: 48,
+			g: 219,
+			b: 177,
+		});
+		assert.equal("hue" in migrated.themeColor, false);
+		assert.equal("autoHue" in migrated.themeColor, false);
+		assert.equal(migrated.themeColor.autoColor, false);
 	});
 });
 

@@ -1,8 +1,8 @@
 import { backgroundWallpaper, siteConfig } from "@/config";
+import type { ThemeRgb } from "@/types/siteConfig";
 
 const SAMPLE_SIZE = 48;
-const HUE_BIN_COUNT = 36;
-const HUE_CACHE = new Map<string, number | null>();
+const COLOR_CACHE = new Map<string, ThemeRgb | null>();
 
 let initialized = false;
 let requestId = 0;
@@ -10,71 +10,83 @@ let scheduled = false;
 let appliedSrc = "";
 let retryCount = 0;
 
-function dominantHueFromPixels(data: Uint8ClampedArray): number | null {
-	const bins = new Float64Array(HUE_BIN_COUNT);
+function clampChannel(value: number): number {
+	return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+export function formatThemeRgb(rgb: ThemeRgb): string {
+	return `${clampChannel(rgb.r)}, ${clampChannel(rgb.g)}, ${clampChannel(rgb.b)}`;
+}
+
+function normalizeAccentRgb(
+	red: number,
+	green: number,
+	blue: number,
+): ThemeRgb | null {
+	const max = Math.max(red, green, blue);
+	if (max < 8) return null;
+	const scale = 224 / max;
+	return {
+		r: clampChannel(red * scale),
+		g: clampChannel(green * scale),
+		b: clampChannel(blue * scale),
+	};
+}
+
+function dominantRgbFromPixels(data: Uint8ClampedArray): ThemeRgb | null {
+	const bins = new Map<
+		number,
+		{ weight: number; r: number; g: number; b: number }
+	>();
 	let totalWeight = 0;
 
 	for (let i = 0; i < data.length; i += 4) {
 		const alpha = data[i + 3] / 255;
 		if (alpha < 0.5) continue;
 
-		const r = data[i] / 255;
-		const g = data[i + 1] / 255;
-		const b = data[i + 2] / 255;
+		const r = data[i];
+		const g = data[i + 1];
+		const b = data[i + 2];
 		const max = Math.max(r, g, b);
 		const min = Math.min(r, g, b);
 		const delta = max - min;
-		if (delta < 0.06) continue;
+		if (delta < 18) continue;
 
-		const lightness = (max + min) / 2;
-		if (lightness < 0.08 || lightness > 0.92) continue;
-		const denominator = 1 - Math.abs(2 * lightness - 1);
-		const saturation = delta / (denominator || 1);
+		const lightness = (max + min) / 510;
+		if (lightness < 0.06 || lightness > 0.94) continue;
+		const saturation = delta / max;
 		if (saturation < 0.12) continue;
-
-		let hue: number;
-		if (max === r) {
-			hue = ((g - b) / delta) % 6;
-		} else if (max === g) {
-			hue = (b - r) / delta + 2;
-		} else {
-			hue = (r - g) / delta + 4;
-		}
-		hue = (hue * 60 + 360) % 360;
 
 		const weight =
 			saturation *
 			(0.35 + saturation) *
 			(1 - Math.min(0.75, Math.abs(lightness - 0.55)));
-		const bin = Math.floor(hue / 10) % HUE_BIN_COUNT;
-		bins[bin] += weight;
+		const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+		const bucket = bins.get(key) || { weight: 0, r: 0, g: 0, b: 0 };
+		bucket.weight += weight;
+		bucket.r += r * weight;
+		bucket.g += g * weight;
+		bucket.b += b * weight;
+		bins.set(key, bucket);
 		totalWeight += weight;
 	}
 
 	if (totalWeight <= 0.05) return null;
 
-	let bestBin = 0;
-	for (let i = 1; i < HUE_BIN_COUNT; i++) {
-		if (bins[i] > bins[bestBin]) bestBin = i;
+	let best: { weight: number; r: number; g: number; b: number } | null = null;
+	for (const bucket of bins.values()) {
+		if (!best || bucket.weight > best.weight) best = bucket;
 	}
+	if (!best || best.weight <= 0) return null;
 
-	let sinSum = 0;
-	let cosSum = 0;
-	for (let offset = -2; offset <= 2; offset++) {
-		const bin = (bestBin + offset + HUE_BIN_COUNT) % HUE_BIN_COUNT;
-		const weight = bins[bin];
-		if (weight <= 0) continue;
-		const angle = (((bin + 0.5) * 10) / 180) * Math.PI;
-		sinSum += Math.sin(angle) * weight;
-		cosSum += Math.cos(angle) * weight;
-	}
-	if (sinSum === 0 && cosSum === 0) return null;
-
-	const hue = ((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360;
-	return Math.round(hue) % 360;
+	return normalizeAccentRgb(
+		best.r / best.weight,
+		best.g / best.weight,
+		best.b / best.weight,
+	);
 }
 
-function extractHueFromImage(image: HTMLImageElement): number | null {
+function extractRgbFromImage(image: HTMLImageElement): ThemeRgb | null {
 	if (!image.naturalWidth || !image.naturalHeight) return null;
 	const canvas = document.createElement("canvas");
 	canvas.width = SAMPLE_SIZE;
@@ -83,7 +95,7 @@ function extractHueFromImage(image: HTMLImageElement): number | null {
 	if (!context) return null;
 	context.drawImage(image, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
 	const pixels = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-	return dominantHueFromPixels(pixels.data);
+	return dominantRgbFromPixels(pixels.data);
 }
 
 function waitForImageReady(image: HTMLImageElement): Promise<boolean> {
@@ -131,47 +143,48 @@ function pickVisibleWallpaperImage(): HTMLImageElement | null {
 	);
 }
 
-function applyHueToDocument(hue: number): void {
-	document.documentElement.style.setProperty("--hue", String(hue));
+function applyRgbToDocument(rgb: ThemeRgb): void {
+	const cssRgb = formatThemeRgb(rgb);
+	document.documentElement.style.setProperty("--primary-rgb", cssRgb);
 	const browserThemeMeta = document.querySelector('meta[name="theme-color"]');
 	if (browserThemeMeta) {
 		const isDark = document.documentElement.classList.contains("dark");
 		browserThemeMeta.setAttribute(
 			"content",
-			`hsl(${hue} 12% ${isDark ? "10%" : "96%"})`,
+			isDark ? "rgb(22, 23, 25)" : "rgb(246, 247, 248)",
 		);
 	}
 	const carrier = document.getElementById("config-carrier");
-	if (carrier) carrier.dataset.hue = String(hue);
+	if (carrier) carrier.dataset.themeRgb = cssRgb;
 	window.dispatchEvent(
-		new CustomEvent("backgroundHueChange", { detail: { hue } }),
+		new CustomEvent("backgroundColorChange", { detail: { rgb } }),
 	);
 }
 
-function hasManualHueOverride(): boolean {
+function hasManualColorOverride(): boolean {
 	try {
-		return window.localStorage.getItem("hueManual") === "1";
+		return window.localStorage.getItem("themeRgbManual") === "1";
 	} catch {
 		return false;
 	}
 }
 
-export async function applyBackgroundHue(options?: {
+export async function applyBackgroundColor(options?: {
 	force?: boolean;
 }): Promise<void> {
 	if (typeof window === "undefined" || typeof document === "undefined") {
 		return;
 	}
-	if (siteConfig.themeColor.autoHue === false) return;
+	if (siteConfig.themeColor.autoColor === false) return;
 	if (backgroundWallpaper.mode === "none") return;
-	if (!options?.force && hasManualHueOverride()) return;
+	if (!options?.force && hasManualColorOverride()) return;
 
 	const image = pickVisibleWallpaperImage();
 	if (!image) {
 		if (retryCount < 4) {
 			retryCount += 1;
 			window.setTimeout(() => {
-				void applyBackgroundHue(options);
+				void applyBackgroundColor(options);
 			}, 250 * retryCount);
 		}
 		return;
@@ -181,13 +194,13 @@ export async function applyBackgroundHue(options?: {
 	const src = image.currentSrc || image.src;
 	if (!src) return;
 	if (!options?.force && src === appliedSrc) {
-		const cachedHue = HUE_CACHE.get(src);
-		if (cachedHue === undefined || cachedHue === null) return;
-		const currentHue = document.documentElement.style
-			.getPropertyValue("--hue")
+		const cached = COLOR_CACHE.get(src);
+		if (cached === undefined || cached === null) return;
+		const current = document.documentElement.style
+			.getPropertyValue("--primary-rgb")
 			.trim();
-		if (currentHue !== String(cachedHue)) {
-			applyHueToDocument(cachedHue);
+		if (current !== formatThemeRgb(cached)) {
+			applyRgbToDocument(cached);
 		}
 		return;
 	}
@@ -196,48 +209,48 @@ export async function applyBackgroundHue(options?: {
 	const ready = await waitForImageReady(image);
 	if (currentRequest !== requestId) return;
 	if (!ready) return;
-	if (!options?.force && hasManualHueOverride()) return;
+	if (!options?.force && hasManualColorOverride()) return;
 
-	let hue = HUE_CACHE.get(src);
-	if (hue === undefined) {
+	let rgb = COLOR_CACHE.get(src);
+	if (rgb === undefined) {
 		try {
-			hue = extractHueFromImage(image);
+			rgb = extractRgbFromImage(image);
 		} catch {
-			// 跨域图片可能污染画布，保留配置中的手动色相
-			hue = null;
+			// 跨域图片可能污染画布，保留配置中的手动 RGB
+			rgb = null;
 		}
-		HUE_CACHE.set(src, hue);
+		COLOR_CACHE.set(src, rgb);
 	}
-	if (hue === null) return;
+	if (rgb === null) return;
 	appliedSrc = src;
-	applyHueToDocument(hue);
+	applyRgbToDocument(rgb);
 }
 
-export function scheduleBackgroundHue(): void {
+export function scheduleBackgroundColor(): void {
 	if (scheduled || typeof window === "undefined") return;
 	scheduled = true;
 	window.requestAnimationFrame(() => {
 		scheduled = false;
-		void applyBackgroundHue();
+		void applyBackgroundColor();
 	});
 }
 
-export function initBackgroundHue(): void {
+export function initBackgroundColor(): void {
 	if (initialized || typeof window === "undefined") return;
 	initialized = true;
-	scheduleBackgroundHue();
+	scheduleBackgroundColor();
 	const bindSwupPageView = (): void => {
-		window.swup?.hooks?.on?.("page:view", scheduleBackgroundHue);
+		window.swup?.hooks?.on?.("page:view", scheduleBackgroundColor);
 	};
 	if (window.swup?.hooks) {
 		bindSwupPageView();
 	} else {
 		document.addEventListener("swup:enable", bindSwupPageView, { once: true });
 	}
-	window.setTimeout(scheduleBackgroundHue, 350);
-	window.setTimeout(scheduleBackgroundHue, 1200);
-	document.addEventListener("astro:page-load", scheduleBackgroundHue);
-	document.addEventListener("swup:contentReplaced", scheduleBackgroundHue);
+	window.setTimeout(scheduleBackgroundColor, 350);
+	window.setTimeout(scheduleBackgroundColor, 1200);
+	document.addEventListener("astro:page-load", scheduleBackgroundColor);
+	document.addEventListener("swup:contentReplaced", scheduleBackgroundColor);
 	document.addEventListener(
 		"load",
 		(event) => {
@@ -245,7 +258,7 @@ export function initBackgroundHue(): void {
 				event.target instanceof HTMLImageElement &&
 				event.target.closest("#wallpaper-wrapper")
 			) {
-				scheduleBackgroundHue();
+				scheduleBackgroundColor();
 			}
 		},
 		true,

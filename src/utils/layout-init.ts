@@ -1,4 +1,4 @@
-import { initBackgroundHue } from "@/utils/background-hue-utils";
+import { initBackgroundColor } from "@/utils/background-color-utils";
 import {
 	registerContentOverflowListeners,
 	scheduleContentOverflowEnhancements,
@@ -88,7 +88,7 @@ export function initLayout(): void {
 		syncFullscreenStateAfterInit();
 	}
 
-	initBackgroundHue();
+	initBackgroundColor();
 	initImageLoadFadeIn();
 	// 切页换入后延到下一帧再重扫 LQIP fade-in，避免 astro:page-load 在同帧叠加
 	// 一堆游标/事件重扫阻塞换入首帧（swup:contentReplaced 已 rAF，一并延后）

@@ -62,12 +62,12 @@ const defaultSiteConfig: SiteConfig = {
 	// 站点关键词
 	keywords: ["博客", "技术博客", "个人博客", "JayhaShf", "Astro"],
 
-	// 主题色
+	// 主题色（RGB 通道，0-255）
 	themeColor: {
-		// 主题色的默认色相，范围从 0 到 360。例如：红色：0，青色：200，蓝绿色：250，粉色：345
-		hue: 165,
-		// 是否根据背景壁纸主色自动设置色相，关闭后使用上方手动色相
-		autoHue: true,
+		// 默认主题色（青蓝色），后台或前台 RGB 调色盘修改后会覆盖此值
+		rgb: { r: 0, g: 185, b: 212 },
+		// 是否根据背景壁纸主色自动设置主题色，关闭后使用上方手动 RGB
+		autoColor: true,
 		// 默认模式："light" 亮色，"dark" 暗色，"system" 跟随系统
 		defaultMode: "system",
 	},
@@ -81,7 +81,7 @@ const defaultSiteConfig: SiteConfig = {
 	card: {
 		// 是否开启卡片边框和阴影，开启后让网站更有立体感
 		border: true,
-		// 是否让卡片风格跟随主题色相
+		// 是否让卡片风格跟随主题色
 		followTheme: true,
 	},
 

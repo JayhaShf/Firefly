@@ -1,14 +1,14 @@
 :root {
-	--theme-hue: 165;
+	--theme-rgb: 0, 185, 212;
 	--bg: #f5f6f6;
 	--panel: #ffffff;
 	--panel-soft: #f7f8f8;
 	--border: #e4e7e6;
 	--text: #1b211e;
 	--muted: #68736d;
-	--accent: hsl(var(--theme-hue) 65% 28%);
+	--accent: color-mix(in srgb, rgb(var(--theme-rgb)) 78%, black);
 	--accent-fg: #ffffff;
-	--accent-weak: hsl(var(--theme-hue) 55% 93%);
+	--accent-weak: color-mix(in srgb, rgb(var(--theme-rgb)) 14%, white);
 	--danger: #c03b3b;
 	--danger-weak: #fbeaea;
 	--warn: #a86b00;
@@ -35,9 +35,9 @@
 	--border: #29302d;
 	--text: #e8ecea;
 	--muted: #96a29d;
-	--accent: hsl(var(--theme-hue) 62% 68%);
+	--accent: color-mix(in srgb, rgb(var(--theme-rgb)) 78%, white);
 	--accent-fg: #0d1612;
-	--accent-weak: hsl(var(--theme-hue) 35% 20%);
+	--accent-weak: color-mix(in srgb, rgb(var(--theme-rgb)) 22%, var(--panel));
 	--danger: #f08a8a;
 	--danger-weak: #3a1f1f;
 	--warn: #f0bc63;
@@ -682,19 +682,6 @@ input[type="checkbox"] {
 	border-radius: 8px;
 	background: var(--panel-soft);
 	cursor: pointer;
-}
-
-.color-hue-field {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 12px;
-	color: var(--muted);
-}
-
-.color-hue-field .color-hue-number {
-	width: 72px;
-	padding: 6px 8px;
 }
 
 .color-hex-wrap {
@@ -1888,9 +1875,9 @@ input[type="checkbox"] {
 }
 
 .preview-surface {
-	--pv-accent: hsl(var(--theme-hue) 65% 30%);
+	--pv-accent: color-mix(in srgb, rgb(var(--theme-rgb)) 78%, black);
 	--pv-accent-fg: #ffffff;
-	--pv-accent-soft: hsl(var(--theme-hue) 62% 91%);
+	--pv-accent-soft: color-mix(in srgb, rgb(var(--theme-rgb)) 14%, white);
 	--pv-bg: #f2f5f4;
 	--pv-panel: #ffffff;
 	--pv-panel-soft: #f7faf9;
@@ -1906,9 +1893,9 @@ input[type="checkbox"] {
 }
 
 .preview-surface[data-theme="dark"] {
-	--pv-accent: hsl(var(--theme-hue) 62% 68%);
+	--pv-accent: color-mix(in srgb, rgb(var(--theme-rgb)) 78%, white);
 	--pv-accent-fg: #0d1612;
-	--pv-accent-soft: hsl(var(--theme-hue) 35% 20%);
+	--pv-accent-soft: color-mix(in srgb, rgb(var(--theme-rgb)) 22%, #13211b);
 	--pv-bg: #0b1411;
 	--pv-panel: #13211b;
 	--pv-panel-soft: #182923;

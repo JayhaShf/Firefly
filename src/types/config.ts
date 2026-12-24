@@ -50,6 +50,7 @@ export type {
 	Favicon,
 	LIGHT_DARK_MODE,
 	SiteConfig,
+	ThemeRgb,
 	WALLPAPER_MODE,
 } from "./siteConfig";
 export type {

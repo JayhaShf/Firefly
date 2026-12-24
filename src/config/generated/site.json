@@ -6,9 +6,13 @@
 	"site_url": "https://blog.jayha.top",
 	"siteStartDate": "2026-12-20",
 	"themeColor": {
-		"hue": 165,
+		"rgb": {
+			"r": 0,
+			"g": 185,
+			"b": 212
+		},
 		"defaultMode": "system",
-		"autoHue": true
+		"autoColor": true
 	},
 	"favicon": [
 		{

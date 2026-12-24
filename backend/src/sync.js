@@ -134,6 +134,42 @@ async function seedRepoBaselines(db, repoClient) {
 	}
 }
 
+function legacyHueToRgb(hue) {
+	const normalized = (((Number(hue) % 360) + 360) % 360) / 60;
+	const saturation = 0.78;
+	const value = 0.86;
+	const chroma = value * saturation;
+	const x = chroma * (1 - Math.abs((normalized % 2) - 1));
+	const m = value - chroma;
+	let r = 0;
+	let g = 0;
+	let b = 0;
+	if (normalized < 1) {
+		r = chroma;
+		g = x;
+	} else if (normalized < 2) {
+		r = x;
+		g = chroma;
+	} else if (normalized < 3) {
+		g = chroma;
+		b = x;
+	} else if (normalized < 4) {
+		g = x;
+		b = chroma;
+	} else if (normalized < 5) {
+		r = x;
+		b = chroma;
+	} else {
+		r = chroma;
+		b = x;
+	}
+	return {
+		r: Math.round((r + m) * 255),
+		g: Math.round((g + m) * 255),
+		b: Math.round((b + m) * 255),
+	};
+}
+
 export async function seedFromRepo(db, repoClient) {
 	const templates = {};
 	for (const [key, filePath] of Object.entries(JSON_SETTING_FILES)) {
@@ -165,6 +201,20 @@ export async function seedFromRepo(db, repoClient) {
 			}
 			if (key === "site") {
 				merged = rewriteLegacyBrandStrings(merged).value;
+				const legacyTheme = existing.themeColor;
+				if (
+					legacyTheme &&
+					(legacyTheme.hue !== undefined || legacyTheme.autoHue !== undefined)
+				) {
+					if (!legacyTheme.rgb && Number.isFinite(Number(legacyTheme.hue))) {
+						merged.themeColor.rgb = legacyHueToRgb(legacyTheme.hue);
+					}
+					if (legacyTheme.autoHue !== undefined) {
+						merged.themeColor.autoColor = Boolean(legacyTheme.autoHue);
+					}
+					delete merged.themeColor.hue;
+					delete merged.themeColor.autoHue;
+				}
 				if (
 					merged.navbar?.logo &&
 					!merged.navbar.logo.value &&

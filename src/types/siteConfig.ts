@@ -29,6 +29,12 @@ export type Favicon = {
 
 export type NavbarMode = "static" | "fixed" | "dynamic";
 
+export type ThemeRgb = {
+	r: number;
+	g: number;
+	b: number;
+};
+
 export type SiteConfig = {
 	title: string;
 	subtitle: string;
@@ -39,8 +45,8 @@ export type SiteConfig = {
 	lang: "en" | "zh_CN" | "zh_TW" | "ja" | "ru" | "ko" | "es";
 
 	themeColor: {
-		hue: number;
-		autoHue?: boolean; // 是否根据背景壁纸主色自动设置色相（默认开启）
+		rgb: ThemeRgb; // 主题色 RGB 通道（0-255）
+		autoColor?: boolean; // 是否根据背景壁纸主色自动设置主题色（默认开启）
 		defaultMode?: LIGHT_DARK_MODE; // 默认模式：浅色、深色或跟随系统
 	};
 
@@ -51,7 +57,7 @@ export type SiteConfig = {
 	card: {
 		// 是否开启卡片边框和阴影立体效果
 		border: boolean;
-		// 是否让卡片风格跟随主题色相
+		// 是否让卡片风格跟随主题色
 		followTheme?: boolean;
 	};
 

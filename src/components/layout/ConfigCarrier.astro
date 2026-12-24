@@ -1,11 +1,14 @@
 ---
 import { backgroundWallpaper, siteConfig } from "@/config";
+
+const themeRgb = siteConfig.themeColor.rgb;
+const themeRgbCss = `${themeRgb.r}, ${themeRgb.g}, ${themeRgb.b}`;
 ---
 
 <!-- 全局配置载体 -->
 <div
   id="config-carrier"
-  data-hue={siteConfig.themeColor.hue}
+  data-theme-rgb={themeRgbCss}
   data-wallpaper-mode={backgroundWallpaper.mode}
 >
 </div>

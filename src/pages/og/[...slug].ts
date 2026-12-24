@@ -227,11 +227,11 @@ export async function GET({
 		iconPath = (pngFavicon ?? siteConfig.favicon[0]).src;
 	}
 
-	const hue = siteConfig.themeColor.hue;
-	const primaryColor = `hsl(${hue}, 90%, 65%)`;
-	const textColor = "hsl(0, 0%, 95%)";
-	const subtleTextColor = `hsl(${hue}, 10%, 75%)`;
-	const backgroundColor = `hsl(${hue}, 15%, 12%)`;
+	const themeRgb = siteConfig.themeColor.rgb;
+	const primaryColor = `rgb(${themeRgb.r}, ${themeRgb.g}, ${themeRgb.b})`;
+	const textColor = "rgb(242, 243, 244)";
+	const subtleTextColor = "rgb(185, 190, 194)";
+	const backgroundColor = "rgb(22, 24, 27)";
 
 	const pubDate = post.data.published.toLocaleDateString("en-US", {
 		year: "numeric",

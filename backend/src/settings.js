@@ -205,9 +205,19 @@ export function validateSetting(key, value, template) {
 			["light", "dark", "system"],
 			"themeColor.defaultMode",
 		);
-		const hue = value.themeColor?.hue;
-		if (typeof hue !== "number" || hue < 0 || hue > 360) {
-			throw new Error("themeColor.hue 应在 0-360 之间");
+		const themeRgb = value.themeColor?.rgb;
+		const rgbChannels = [themeRgb?.r, themeRgb?.g, themeRgb?.b];
+		if (
+			!themeRgb ||
+			rgbChannels.some(
+				(channel) =>
+					typeof channel !== "number" ||
+					!Number.isInteger(channel) ||
+					channel < 0 ||
+					channel > 255,
+			)
+		) {
+			throw new Error("themeColor.rgb 的 r、g、b 应为 0-255 的整数");
 		}
 		if (typeof value.title !== "string" || !value.title.trim()) {
 			throw new Error("站点标题不能为空");

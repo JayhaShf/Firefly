@@ -44,10 +44,16 @@ test("validateSetting rejects invalid site semantics", () => {
 		() =>
 			validateSetting(
 				"site",
-				{ ...site, themeColor: { ...site.themeColor, hue: 400 } },
+				{
+					...site,
+					themeColor: {
+						...site.themeColor,
+						rgb: { r: 256, g: 0, b: 0 },
+					},
+				},
 				site,
 			),
-		/themeColor\.hue/,
+		/themeColor\.rgb/,
 	);
 });
 

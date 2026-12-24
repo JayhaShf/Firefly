@@ -80,7 +80,8 @@ const isHomePageCheck = isHomePage(Astro.url.pathname);
 
 // defines global css variables
 // why doing this in Layout instead of GlobalStyles: https://github.com/withastro/astro/issues/6728#issuecomment-1502203757
-const configHue = siteConfig.themeColor.hue;
+const themeRgbConfig = siteConfig.themeColor.rgb;
+const configRgb = `${themeRgbConfig.r}, ${themeRgbConfig.g}, ${themeRgbConfig.b}`;
 
 // 获取导航栏透明模式配置（banner 模式专属）
 const navbarTransparentMode =
@@ -271,7 +272,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
 
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="generator" content={Astro.generator} />
-    <meta name="theme-color" content={`hsl(${siteConfig.themeColor.hue} 12% 96%)`} />
+    <meta name="theme-color" content="rgb(246, 247, 248)" />
     {
       favicons.map((favicon) => (
         <link
@@ -362,8 +363,8 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
       is:inline
       define:vars={{
         PAGE_WIDTH,
-        configHue,
-        autoHue: siteConfig.themeColor.autoHue !== false,
+        configRgb,
+        autoColor: siteConfig.themeColor.autoColor !== false,
         defaultMode: siteConfig.themeColor.defaultMode ?? "light",
         defaultWallpaperMode: backgroundWallpaper.mode,
         isWallpaperSwitchable:
@@ -416,18 +417,18 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
         isDark ? darkTheme : lightTheme
       );
 
-      // Load the hue from local storage; when auto hue is enabled, reuse the
-      // runtime hue already applied to ConfigCarrier so Swup head updates do not
-      // reset --hue back to the configured default.
-      const storedHue = localStorage.getItem("hue");
-      const runtimeHue = autoHue
-        ? document.getElementById("config-carrier")?.dataset.hue
+      // Load manual RGB color from local storage; when auto color is enabled,
+      // reuse the runtime RGB on ConfigCarrier so Swup head updates keep the
+      // auto-selected theme color instead of falling back to config defaults.
+      const storedRgb = localStorage.getItem("themeRgb");
+      const runtimeRgb = autoColor
+        ? document.getElementById("config-carrier")?.dataset.themeRgb
         : null;
-      const hue = storedHue || runtimeHue || configHue;
-      document.documentElement.style.setProperty("--hue", hue);
+      const primaryRgb = storedRgb || runtimeRgb || configRgb;
+      document.documentElement.style.setProperty("--primary-rgb", primaryRgb);
       // 首帧先匹配深浅背景，BrowserChrome 随后同步实际计算后的主题底色。
       const browserThemeMeta = document.querySelector('meta[name="theme-color"]');
-      if (browserThemeMeta) browserThemeMeta.setAttribute("content", `hsl(${hue} 12% ${document.documentElement.classList.contains("dark") ? "10%" : "96%"})`);
+      if (browserThemeMeta) browserThemeMeta.setAttribute("content", isDark ? "rgb(22, 23, 25)" : "rgb(246, 247, 248)");
 
       // 设置卡片透明度（全屏透明模式下使用），优先使用用户自定义值
       const storedCardOpacity = localStorage.getItem("overlayCardOpacity");
@@ -506,7 +507,6 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
     </script>
     <style
       define:vars={{
-        configHue,
         "page-width": `${siteConfig.pageWidth ?? PAGE_WIDTH}rem`,
         "navbar-panel-blur": `${navbarPanelBlur}px`,
         "banner-height-home": `${BANNER_HEIGHT_HOME}vh`,
@@ -575,8 +575,8 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
 
         stored = localStorage.getItem("cardFollowThemeEnabled");
         var follow = stored !== null ? stored === "true" : defaultFollowTheme;
-        if (follow) document.body.classList.add("card-follow-theme-hue");
-        else document.body.classList.remove("card-follow-theme-hue");
+        if (follow) document.body.classList.add("card-follow-theme-color");
+        else document.body.classList.remove("card-follow-theme-color");
       })();
     </script>
 

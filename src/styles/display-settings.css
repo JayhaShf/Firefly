@@ -4,14 +4,18 @@
 	-webkit-appearance: none;
 	height: 1.5rem;
 	border-radius: 999px;
-	background-image: linear-gradient(90deg, var(--primary) 0 var(--range-progress, 50%), hsla(var(--hue), 22%, 28%, 0.18) var(--range-progress, 50%) 100%);
+	background-image: linear-gradient(90deg, var(--primary) 0 var(--range-progress, 50%), rgba(0, 0, 0, 0.14) var(--range-progress, 50%) 100%);
 	transition: background-image 0.15s ease-in-out;
 }
 
 #display-setting input[type="range"].overlay-slider {
 	height: 1rem;
 	border-radius: 0.125rem;
-	background-image: linear-gradient(90deg, var(--primary) 0 var(--range-progress, 50%), hsla(var(--hue), 22%, 28%, 0.18) var(--range-progress, 50%) 100%);
+	background-image: linear-gradient(90deg, var(--primary) 0 var(--range-progress, 50%), rgba(0, 0, 0, 0.14) var(--range-progress, 50%) 100%);
+}
+
+.dark #display-setting input[type="range"] {
+	background-image: linear-gradient(90deg, var(--primary) 0 var(--range-progress, 50%), rgba(255, 255, 255, 0.18) var(--range-progress, 50%) 100%);
 }
 
 #display-setting input[type="range"].overlay-slider::-webkit-slider-thumb {
@@ -66,71 +70,96 @@
 	background: rgba(255, 255, 255, 0.8);
 }
 
-#display-setting #colorSlider {
-	border-radius: inherit;
-	background-image: var(--color-selection-bar);
-	transition: background-image 0.15s ease-in-out;
+#display-setting .rgb-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.65rem;
+	border: 1px solid var(--card-border);
+	border-radius: 0.75rem;
+	background: var(--btn-regular-bg);
 }
 
-#display-setting .hue-slider-shell > input:focus-visible {
-	outline: none;
+#display-setting .rgb-picker-top {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
 }
 
-#display-setting .hue-slider-shell:has(> input:focus-visible) {
-	outline: 2px solid var(--primary);
-	outline-offset: 2px;
+#display-setting .rgb-swatch {
+	width: 2.5rem;
+	height: 2.5rem;
+	padding: 0;
+	border: 1px solid rgba(0, 0, 0, 0.18);
+	border-radius: 0.65rem;
+	overflow: hidden;
+	flex-shrink: 0;
+	cursor: pointer;
 }
 
-#display-setting #colorSlider::-webkit-slider-thumb {
+#display-setting .rgb-swatch input[type="color"] {
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+#display-setting .rgb-picker-hint {
+	font-size: 0.72rem;
+	line-height: 1.45;
+	color: var(--content-meta);
+}
+
+#display-setting .rgb-row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+#display-setting .rgb-label {
+	width: 1rem;
+	font-size: 0.75rem;
+	font-weight: 700;
+	color: var(--btn-content);
+}
+
+#display-setting .rgb-row input[type="range"] {
+	flex: 1;
+	height: 0.85rem;
+	border-radius: 999px;
+	background-color: transparent;
+	background-image: none;
+}
+
+#display-setting .rgb-row input[type="range"]::-webkit-slider-thumb {
 	-webkit-appearance: none;
-	height: 1rem;
-	width: 0.5rem;
-	border-radius: 0.125rem;
-	background: rgba(255, 255, 255, 0.7);
-	box-shadow: none;
+	width: 0.85rem;
+	height: 0.85rem;
+	border-radius: 50%;
+	background: white;
+	border: 2px solid rgba(0, 0, 0, 0.3);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
-#display-setting #colorSlider::-webkit-slider-thumb:hover {
-	background: rgba(255, 255, 255, 0.8);
+#display-setting .rgb-row input[type="range"]::-moz-range-thumb {
+	width: 0.85rem;
+	height: 0.85rem;
+	border-radius: 50%;
+	background: white;
+	border: 2px solid rgba(0, 0, 0, 0.3);
 }
 
-#display-setting #colorSlider::-webkit-slider-thumb:active {
-	background: rgba(255, 255, 255, 0.6);
-}
-
-#display-setting #colorSlider::-moz-range-thumb {
-	-webkit-appearance: none;
-	height: 1rem;
-	width: 0.5rem;
-	border-radius: 0.125rem;
-	border-width: 0;
-	background: rgba(255, 255, 255, 0.7);
-	box-shadow: none;
-}
-
-#display-setting #colorSlider::-moz-range-thumb:hover {
-	background: rgba(255, 255, 255, 0.8);
-}
-
-#display-setting #colorSlider::-moz-range-thumb:active {
-	background: rgba(255, 255, 255, 0.6);
-}
-
-#display-setting #colorSlider::-ms-thumb {
-	-webkit-appearance: none;
-	height: 1rem;
-	width: 0.5rem;
-	border-radius: 0.125rem;
-	background: rgba(255, 255, 255, 0.7);
-	box-shadow: none;
-}
-
-#display-setting #colorSlider::-ms-thumb:hover {
-	background: rgba(255, 255, 255, 0.8);
-}
-
-#display-setting #colorSlider::-ms-thumb:active {
-	background: rgba(255, 255, 255, 0.6);
+#display-setting .rgb-number {
+	width: 3.25rem;
+	padding: 0.25rem 0.35rem;
+	border: 1px solid var(--card-border);
+	border-radius: 0.45rem;
+	font-size: 0.75rem;
+	text-align: center;
+	color: var(--btn-content);
+	background: var(--card-bg);
 }
 
 /* 分区标题 */
@@ -139,7 +168,7 @@
 	gap: 0.5rem;
 	font-weight: 600;
 	font-size: 1rem;
-	color: oklch(0.20 0.02 var(--hue));
+	color: rgb(40, 43, 46);
 	transition: all;
 	padding-left: 0;
 	margin-top: 0.75rem;
@@ -148,7 +177,7 @@
 }
 
 .dark #display-setting .section-title {
-	color: oklch(0.96 0.02 var(--hue));
+	color: rgb(236, 239, 241);
 }
 
 #display-setting .section-title::before {
@@ -165,11 +194,11 @@
 	height: 1.5rem;
 }
 
-#display-setting .section-title #hueValue {
+#display-setting .section-title #rgbValue {
 	margin-left: auto;
-	width: 2.25rem;
+	width: 4.5rem;
 	height: 1.5rem;
-	font-size: 0.75rem;
+	font-size: 0.72rem;
 	border-radius: 0.375rem;
 	display: flex;
 	align-items: center;

@@ -11,6 +11,7 @@ import {
 import type {
 	FullscreenWallpaperLayout,
 	LIGHT_DARK_MODE,
+	ThemeRgb,
 	WALLPAPER_MODE,
 } from "@/types/config";
 import {
@@ -30,14 +31,78 @@ declare global {
 	}
 }
 
-export function getDefaultHue(): number {
-	const fallback = "250";
-	// 检查是否在浏览器环境中
-	if (typeof document === "undefined") {
-		return Number.parseInt(fallback, 10);
+export type { ThemeRgb };
+
+const FALLBACK_THEME_RGB: ThemeRgb = { r: 0, g: 185, b: 212 };
+
+function clampRgbChannel(value: number): number {
+	if (!Number.isFinite(value)) return 0;
+	return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+function normalizeThemeRgb(value: unknown): ThemeRgb | null {
+	if (!value || typeof value !== "object") return null;
+	const candidate = value as Partial<ThemeRgb>;
+	if (
+		typeof candidate.r !== "number" ||
+		typeof candidate.g !== "number" ||
+		typeof candidate.b !== "number"
+	) {
+		return null;
 	}
-	const configCarrier = document.getElementById("config-carrier");
-	return Number.parseInt(configCarrier?.dataset.hue || fallback, 10);
+	return {
+		r: clampRgbChannel(candidate.r),
+		g: clampRgbChannel(candidate.g),
+		b: clampRgbChannel(candidate.b),
+	};
+}
+
+export function rgbToCssChannels(rgb: ThemeRgb): string {
+	return `${clampRgbChannel(rgb.r)}, ${clampRgbChannel(rgb.g)}, ${clampRgbChannel(rgb.b)}`;
+}
+
+export function parseRgbChannels(
+	value: string | null | undefined,
+): ThemeRgb | null {
+	if (!value) return null;
+	const parts = value.split(",").map((part) => Number.parseFloat(part.trim()));
+	if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
+		return null;
+	}
+	return {
+		r: clampRgbChannel(parts[0]),
+		g: clampRgbChannel(parts[1]),
+		b: clampRgbChannel(parts[2]),
+	};
+}
+
+export function rgbToHex(rgb: ThemeRgb): string {
+	return `#${[rgb.r, rgb.g, rgb.b]
+		.map((value) => clampRgbChannel(value).toString(16).padStart(2, "0"))
+		.join("")}`;
+}
+
+export function hexToRgb(hex: string): ThemeRgb | null {
+	const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+	if (!match) return null;
+	const value = match[1];
+	return {
+		r: Number.parseInt(value.slice(0, 2), 16),
+		g: Number.parseInt(value.slice(2, 4), 16),
+		b: Number.parseInt(value.slice(4, 6), 16),
+	};
+}
+
+export function getDefaultThemeRgb(): ThemeRgb {
+	if (
+		typeof document !== "undefined" &&
+		siteConfig.themeColor.autoColor !== false
+	) {
+		const configCarrier = document.getElementById("config-carrier");
+		const carrierRgb = parseRgbChannels(configCarrier?.dataset.themeRgb);
+		if (carrierRgb) return carrierRgb;
+	}
+	return normalizeThemeRgb(siteConfig.themeColor.rgb) ?? FALLBACK_THEME_RGB;
 }
 
 export function getDefaultTheme(): LIGHT_DARK_MODE {
@@ -64,31 +129,26 @@ export function resolveTheme(theme: LIGHT_DARK_MODE): LIGHT_DARK_MODE {
 	return theme;
 }
 
-export function getHue(): number {
-	// 先检查全局对象
+export function getThemeRgb(): ThemeRgb {
 	if (typeof window === "undefined" || !window.localStorage) {
-		return getDefaultHue();
+		return getDefaultThemeRgb();
 	}
-	const stored = localStorage.getItem("hue");
-	return stored ? Number.parseInt(stored, 10) : getDefaultHue();
+	const stored = parseRgbChannels(localStorage.getItem("themeRgb"));
+	return stored ?? getDefaultThemeRgb();
 }
 
-export function markHueManualOverride(): void {
-	if (typeof window === "undefined" || !window.localStorage) {
-		return;
-	}
-	localStorage.setItem("hueManual", "1");
+export function markThemeColorManualOverride(): void {
+	if (typeof window === "undefined" || !window.localStorage) return;
+	localStorage.setItem("themeRgbManual", "1");
 }
 
-export function clearHueManualOverride(): void {
-	if (typeof window === "undefined" || !window.localStorage) {
-		return;
-	}
-	localStorage.removeItem("hueManual");
+export function clearThemeColorManualOverride(): void {
+	if (typeof window === "undefined" || !window.localStorage) return;
+	localStorage.removeItem("themeRgbManual");
+	localStorage.removeItem("themeRgb");
 }
 
-export function setHue(hue: number): void {
-	// 先检查是否在浏览器环境
+export function setThemeRgb(rgb: ThemeRgb): void {
 	if (
 		typeof window === "undefined" ||
 		!window.localStorage ||
@@ -96,12 +156,11 @@ export function setHue(hue: number): void {
 	) {
 		return;
 	}
-	localStorage.setItem("hue", String(hue));
-	const r = document.querySelector(":root") as HTMLElement;
-	if (!r) {
-		return;
-	}
-	r.style.setProperty("--hue", String(hue));
+	const normalized = normalizeThemeRgb(rgb) ?? FALLBACK_THEME_RGB;
+	localStorage.setItem("themeRgb", rgbToCssChannels(normalized));
+	const root = document.querySelector(":root") as HTMLElement | null;
+	if (!root) return;
+	root.style.setProperty("--primary-rgb", rgbToCssChannels(normalized));
 }
 
 export function applyThemeToDocument(theme: LIGHT_DARK_MODE): void {

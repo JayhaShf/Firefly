@@ -44,7 +44,8 @@ const FIELD_LABELS = {
 	site_url: "站点 URL",
 	siteStartDate: "站点开始日期",
 	themeColor: "主题色",
-	hue: "色相 (0-360)",
+	rgb: "主题色 (RGB)",
+	autoColor: "自动取色",
 	defaultMode: "默认模式",
 	favicon: "站点图标",
 	navbar: "导航栏",
@@ -251,8 +252,8 @@ const PATH_LABELS = {
 	"site.navbar.logo.value": "亮色模式 Logo（value）",
 	"site.navbar.logo.valueDark": "深色模式 Logo（valueDark）",
 	"site.navbar.logo.alt": "Logo 替代文本",
-	"site.themeColor.hue": "主题色相 (0-360)",
-	"site.themeColor.autoHue": "根据背景自动设置主题色相",
+	"site.themeColor.rgb": "主题色 (RGB)",
+	"site.themeColor.autoColor": "根据背景自动设置主题色",
 	"site.post.rehypeCallouts.theme": "提示框主题",
 	"site.bangumi.subjectBaseUrl": "番组条目详情基础 URL",
 	"site.vndb.vnBaseUrl": "VNDB 条目详情基础 URL",
@@ -274,10 +275,10 @@ const PATH_LABELS = {
 };
 
 const FIELD_HINTS = {
-	"site.themeColor.hue":
-		"可拖动 RGB 调色盘、取色器或滑块调整色相；关闭自动取色后使用此值",
-	"site.themeColor.autoHue":
-		"开启后前台与后台都会从当前壁纸提取主色并自动更新主题色相；关闭后使用下方手动色相",
+	"site.themeColor.rgb":
+		"点击色块打开 RGB 调色盘，或直接拖动 R / G / B 通道；关闭自动取色后使用此值",
+	"site.themeColor.autoColor":
+		"开启后前台与后台都会从当前壁纸提取主色并自动更新主题色；关闭后使用下方手动 RGB 颜色",
 	"site.lang": "部署环境变量 PUBLIC_SITE_LANG 可覆盖此项",
 	"site.navbar.logo.value":
 		"亮色模式使用的 Logo；深色模式可在 valueDark 单独设置，两者可使用不同文件",
@@ -800,66 +801,64 @@ function renderLogin(me) {
 	);
 }
 
-const ADMIN_HUE_BINS = 36;
-const adminAutoHueCache = new Map();
-const adminAutoHuePending = new Map();
+const adminAutoColorCache = new Map();
+const adminAutoColorPending = new Map();
 
-function adminDominantHueFromPixels(data) {
-	const bins = new Float64Array(ADMIN_HUE_BINS);
+function normalizeAdminAccentRgb(red, green, blue) {
+	const max = Math.max(red, green, blue);
+	if (max < 8) return null;
+	const scale = 224 / max;
+	return {
+		r: clampAdminRgbChannel(red * scale),
+		g: clampAdminRgbChannel(green * scale),
+		b: clampAdminRgbChannel(blue * scale),
+	};
+}
+
+function adminDominantRgbFromPixels(data) {
+	const bins = new Map();
 	let totalWeight = 0;
 	for (let i = 0; i < data.length; i += 4) {
 		const alpha = data[i + 3] / 255;
 		if (alpha < 0.5) continue;
-		const r = data[i] / 255;
-		const g = data[i + 1] / 255;
-		const b = data[i + 2] / 255;
+		const r = data[i];
+		const g = data[i + 1];
+		const b = data[i + 2];
 		const max = Math.max(r, g, b);
 		const min = Math.min(r, g, b);
 		const delta = max - min;
-		if (delta < 0.06) continue;
-		const lightness = (max + min) / 2;
-		if (lightness < 0.08 || lightness > 0.92) continue;
-		const saturation = delta / (1 - Math.abs(2 * lightness - 1) || 1);
+		if (delta < 18) continue;
+		const lightness = (max + min) / 510;
+		if (lightness < 0.06 || lightness > 0.94) continue;
+		const saturation = delta / max;
 		if (saturation < 0.12) continue;
-		let hue;
-		if (max === r) {
-			hue = ((g - b) / delta) % 6;
-		} else if (max === g) {
-			hue = (b - r) / delta + 2;
-		} else {
-			hue = (r - g) / delta + 4;
-		}
-		hue = (hue * 60 + 360) % 360;
 		const weight =
 			saturation *
 			(0.35 + saturation) *
 			(1 - Math.min(0.75, Math.abs(lightness - 0.55)));
-		const bin = Math.floor(hue / 10) % ADMIN_HUE_BINS;
-		bins[bin] += weight;
+		const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+		const bucket = bins.get(key) || { weight: 0, r: 0, g: 0, b: 0 };
+		bucket.weight += weight;
+		bucket.r += r * weight;
+		bucket.g += g * weight;
+		bucket.b += b * weight;
+		bins.set(key, bucket);
 		totalWeight += weight;
 	}
 	if (totalWeight <= 0.05) return null;
-	let bestBin = 0;
-	for (let i = 1; i < ADMIN_HUE_BINS; i++) {
-		if (bins[i] > bins[bestBin]) bestBin = i;
+	let best = null;
+	for (const bucket of bins.values()) {
+		if (!best || bucket.weight > best.weight) best = bucket;
 	}
-	let sinSum = 0;
-	let cosSum = 0;
-	for (let offset = -2; offset <= 2; offset++) {
-		const bin = (bestBin + offset + ADMIN_HUE_BINS) % ADMIN_HUE_BINS;
-		const weight = bins[bin];
-		if (weight <= 0) continue;
-		const angle = (((bin + 0.5) * 10) / 180) * Math.PI;
-		sinSum += Math.sin(angle) * weight;
-		cosSum += Math.cos(angle) * weight;
-	}
-	if (sinSum === 0 && cosSum === 0) return null;
-	return (
-		Math.round(((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360) % 360
+	if (!best || best.weight <= 0) return null;
+	return normalizeAdminAccentRgb(
+		best.r / best.weight,
+		best.g / best.weight,
+		best.b / best.weight,
 	);
 }
 
-function adminExtractHueFromImage(image) {
+function adminExtractRgbFromImage(image) {
 	if (!image.naturalWidth || !image.naturalHeight) return null;
 	const size = 48;
 	const canvas = document.createElement("canvas");
@@ -868,14 +867,14 @@ function adminExtractHueFromImage(image) {
 	const context = canvas.getContext("2d", { willReadFrequently: true });
 	if (!context) return null;
 	context.drawImage(image, 0, 0, size, size);
-	return adminDominantHueFromPixels(
+	return adminDominantRgbFromPixels(
 		context.getImageData(0, 0, size, size).data,
 	);
 }
 
-function computeAdminImageHue(src) {
-	if (adminAutoHuePending.has(src)) {
-		return adminAutoHuePending.get(src);
+function computeAdminImageRgb(src) {
+	if (adminAutoColorPending.has(src)) {
+		return adminAutoColorPending.get(src);
 	}
 	const promise = new Promise((resolve) => {
 		const image = new Image();
@@ -884,18 +883,18 @@ function computeAdminImageHue(src) {
 		}
 		let settled = false;
 		let timer = 0;
-		const finish = (hue) => {
+		const finish = (rgb) => {
 			if (settled) return;
 			settled = true;
 			if (timer) window.clearTimeout(timer);
-			adminAutoHuePending.delete(src);
-			adminAutoHueCache.set(src, hue);
-			resolve(hue);
+			adminAutoColorPending.delete(src);
+			adminAutoColorCache.set(src, rgb);
+			resolve(rgb);
 		};
 		timer = window.setTimeout(() => finish(null), 6000);
 		image.onload = () => {
 			try {
-				finish(adminExtractHueFromImage(image));
+				finish(adminExtractRgbFromImage(image));
 			} catch {
 				finish(null);
 			}
@@ -903,7 +902,7 @@ function computeAdminImageHue(src) {
 		image.onerror = () => finish(null);
 		image.src = src;
 	});
-	adminAutoHuePending.set(src, promise);
+	adminAutoColorPending.set(src, promise);
 	return promise;
 }
 
@@ -940,18 +939,18 @@ function adminWallpaperPreviewSource(wallpaper) {
 	return null;
 }
 
-function applyAdminAutoHueResult(sourceSrc, hue) {
+function applyAdminAutoColorResult(sourceSrc, rgb) {
 	const active = adminActiveThemeSettings();
-	if (active.site?.themeColor?.autoHue !== false) {
+	if (active.site?.themeColor?.autoColor !== false) {
 		const activeSource = adminWallpaperPreviewSource(active.wallpaper);
 		if (activeSource?.src === sourceSrc) applyAdminTheme();
 	}
 	for (const surface of document.querySelectorAll(".preview-surface")) {
 		if (
-			surface.dataset.autoHue !== "0" &&
-			surface.dataset.hueSource === sourceSrc
+			surface.dataset.autoColor !== "0" &&
+			surface.dataset.colorSource === sourceSrc
 		) {
-			surface.style.setProperty("--theme-hue", String(hue));
+			surface.style.setProperty("--theme-rgb", adminRgbToCss(rgb));
 		}
 	}
 }
@@ -959,12 +958,9 @@ function applyAdminAutoHueResult(sourceSrc, hue) {
 function applyAdminTheme() {
 	const { site, wallpaper } = adminActiveThemeSettings();
 	const themeColor = site?.themeColor || {};
-	const hue = previewHue(site, wallpaper);
+	const rgb = previewRgb(site, wallpaper);
 	const root = document.documentElement;
-	root.style.setProperty(
-		"--theme-hue",
-		String(Number.isFinite(hue) ? hue : 165),
-	);
+	root.style.setProperty("--theme-rgb", adminRgbToCss(rgb));
 	const mode = themeColor.defaultMode || "system";
 	const prefersDark =
 		typeof window.matchMedia === "function" &&
@@ -2552,109 +2548,61 @@ function createImageStringControl(value, setValue, options = {}) {
 	return { container, updatePreview };
 }
 
-function hueToRgbChannels(hue) {
-	const normalized = (((hue % 360) + 360) % 360) / 60;
-	const saturation = 0.78;
-	const value = 0.86;
-	const chroma = value * saturation;
-	const x = chroma * (1 - Math.abs((normalized % 2) - 1));
-	const m = value - chroma;
-	let r = 0;
-	let g = 0;
-	let b = 0;
-	if (normalized < 1) {
-		r = chroma;
-		g = x;
-	} else if (normalized < 2) {
-		r = x;
-		g = chroma;
-	} else if (normalized < 3) {
-		g = chroma;
-		b = x;
-	} else if (normalized < 4) {
-		g = x;
-		b = chroma;
-	} else if (normalized < 5) {
-		r = x;
-		b = chroma;
-	} else {
-		r = chroma;
-		b = x;
-	}
-	return [
-		Math.round((r + m) * 255),
-		Math.round((g + m) * 255),
-		Math.round((b + m) * 255),
-	];
+function clampAdminRgbChannel(value) {
+	const parsed = Number(value);
+	if (!Number.isFinite(parsed)) return 0;
+	return Math.max(0, Math.min(255, Math.round(parsed)));
 }
 
-function rgbChannelsToHue(red, green, blue) {
-	const r = red / 255;
-	const g = green / 255;
-	const b = blue / 255;
-	const max = Math.max(r, g, b);
-	const min = Math.min(r, g, b);
-	const delta = max - min;
-	if (delta < 0.001) return null;
-	let hue;
-	if (max === r) {
-		hue = ((g - b) / delta) % 6;
-	} else if (max === g) {
-		hue = (b - r) / delta + 2;
-	} else {
-		hue = (r - g) / delta + 4;
-	}
-	return Math.round((((hue * 60 + 360) % 360) + 360) % 360);
+function normalizeAdminRgb(value) {
+	if (!value || typeof value !== "object") return { r: 0, g: 185, b: 212 };
+	return {
+		r: clampAdminRgbChannel(value.r),
+		g: clampAdminRgbChannel(value.g),
+		b: clampAdminRgbChannel(value.b),
+	};
 }
 
-function rgbChannelsToHex(rgb) {
-	return `#${rgb
-		.map((value) =>
-			Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0"),
-		)
+function adminRgbToCss(rgb) {
+	return `${rgb.r}, ${rgb.g}, ${rgb.b}`;
+}
+
+function rgbObjectToHex(rgb) {
+	const normalized = normalizeAdminRgb(rgb);
+	return `#${[normalized.r, normalized.g, normalized.b]
+		.map((value) => value.toString(16).padStart(2, "0"))
 		.join("")}`;
 }
 
-function hexToRgbChannels(hex) {
+function hexToRgbObject(hex) {
 	const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
 	if (!match) return null;
 	const value = match[1];
-	return [
-		Number.parseInt(value.slice(0, 2), 16),
-		Number.parseInt(value.slice(2, 4), 16),
-		Number.parseInt(value.slice(4, 6), 16),
-	];
+	return {
+		r: Number.parseInt(value.slice(0, 2), 16),
+		g: Number.parseInt(value.slice(2, 4), 16),
+		b: Number.parseInt(value.slice(4, 6), 16),
+	};
 }
 
-function createHueColorPicker(initialValue, setValue) {
-	let hue = Number(initialValue);
-	if (!Number.isFinite(hue)) hue = 165;
-	hue = Math.max(0, Math.min(360, Math.round(hue)));
-	let rgb = hueToRgbChannels(hue);
+function createRgbColorPicker(initialValue, setValue) {
+	let rgb = normalizeAdminRgb(initialValue);
 
 	const nativePicker = el("input", {
 		type: "color",
 		class: "color-native",
-		value: rgbChannelsToHex(rgb),
+		value: rgbObjectToHex(rgb),
 		"aria-label": "RGB 调色盘",
-	});
-	const hueNumber = el("input", {
-		type: "number",
-		class: "color-hue-number",
-		min: 0,
-		max: 360,
-		step: 1,
-		value: hue,
-		"aria-label": "色相数值 (0-360)",
 	});
 	const hexLabel = el("code", { class: "color-hex" });
 	const channels = ["R", "G", "B"].map((label, index) => {
+		const key = ["r", "g", "b"][index];
 		const range = el("input", {
 			type: "range",
 			min: 0,
 			max: 255,
 			step: 1,
-			value: rgb[index],
+			value: rgb[key],
 			"aria-label": `${label} 通道`,
 		});
 		const number = el("input", {
@@ -2662,58 +2610,43 @@ function createHueColorPicker(initialValue, setValue) {
 			min: 0,
 			max: 255,
 			step: 1,
-			value: rgb[index],
+			value: rgb[key],
 			"aria-label": `${label} 数值`,
 		});
-		return { index, label, range, number };
+		return { key, label, range, number };
 	});
 
 	const syncControls = () => {
-		const hex = rgbChannelsToHex(rgb);
+		const hex = rgbObjectToHex(rgb);
 		nativePicker.value = hex;
 		hexLabel.textContent = hex.toUpperCase();
-		hueNumber.value = String(hue);
 		for (const channel of channels) {
-			channel.range.value = String(rgb[channel.index]);
-			channel.number.value = String(rgb[channel.index]);
+			channel.range.value = String(rgb[channel.key]);
+			channel.number.value = String(rgb[channel.key]);
 		}
 	};
-	const commitRgb = () => {
-		const nextHue = rgbChannelsToHue(rgb[0], rgb[1], rgb[2]);
-		if (nextHue !== null) hue = nextHue;
+	const commitRgb = (next) => {
+		rgb = normalizeAdminRgb(next);
 		syncControls();
-		setValue(hue);
+		setValue({ ...rgb });
 	};
-	const updateChannel = (channelIndex, rawValue) => {
+	const updateChannel = (channelKey, rawValue) => {
 		const parsed = Number(rawValue);
 		if (!Number.isFinite(parsed)) return;
-		const next = rgb.slice();
-		next[channelIndex] = Math.max(0, Math.min(255, Math.round(parsed)));
-		rgb = next;
-		commitRgb();
+		commitRgb({ ...rgb, [channelKey]: parsed });
 	};
-	hueNumber.addEventListener("input", () => {
-		if (hueNumber.value === "") return;
-		const parsed = Number(hueNumber.value);
-		if (!Number.isFinite(parsed)) return;
-		hue = Math.max(0, Math.min(360, Math.round(parsed)));
-		rgb = hueToRgbChannels(hue);
-		syncControls();
-		setValue(hue);
-	});
 	nativePicker.addEventListener("input", () => {
-		const parsed = hexToRgbChannels(nativePicker.value);
+		const parsed = hexToRgbObject(nativePicker.value);
 		if (!parsed) return;
-		rgb = parsed;
-		commitRgb();
+		commitRgb(parsed);
 	});
 	for (const channel of channels) {
 		channel.range.addEventListener("input", () =>
-			updateChannel(channel.index, channel.range.value),
+			updateChannel(channel.key, channel.range.value),
 		);
 		channel.number.addEventListener("input", () => {
 			if (channel.number.value === "") return;
-			updateChannel(channel.index, channel.number.value);
+			updateChannel(channel.key, channel.number.value);
 		});
 	}
 	syncControls();
@@ -2721,13 +2654,6 @@ function createHueColorPicker(initialValue, setValue) {
 		"div",
 		{ class: "color-picker-top" },
 		el("label", { class: "color-swatch-label" }, nativePicker),
-		el(
-			"label",
-			{ class: "color-hue-field" },
-			el("span", { text: "色相" }),
-			hueNumber,
-			el("span", { text: "°" }),
-		),
 		el(
 			"div",
 			{ class: "color-hex-wrap" },
@@ -2755,7 +2681,7 @@ function createHueColorPicker(initialValue, setValue) {
 		sliders,
 		el("div", {
 			class: "color-picker-note small muted",
-			text: "拖动 RGB 滑块或使用取色器，自动换算为主题色相",
+			text: "拖动 RGB 滑块或使用取色器直接设置主题色",
 		}),
 	);
 }
@@ -2764,9 +2690,7 @@ function renderPrimitiveControl(value, path, setValue) {
 	const keyName =
 		[...path].reverse().find((item) => typeof item === "string") || "";
 	const pathKey = pathKeyOf(path);
-	if (pathKey === "site.themeColor.hue") {
-		return createHueColorPicker(value, setValue);
-	}
+	// RGB 主题色在 renderValueField 中作为组合控件渲染
 	if (typeof value === "boolean") {
 		return el(
 			"div",
@@ -3021,6 +2945,21 @@ function renderArrayField(key, arr, path, notify) {
 
 function renderValueField(key, value, path, setValue, notify) {
 	const hint = fieldHintFor(path);
+	const pathKey = pathKeyOf(path);
+	if (isPlainObject(value) && pathKey === "site.themeColor.rgb") {
+		return el(
+			"div",
+			{ class: "field" },
+			el(
+				"div",
+				{ class: "field-label" },
+				el("span", { text: labelFor("rgb", path) }),
+				el("code", { class: "key", text: "rgb" }),
+			),
+			createRgbColorPicker(value, setValue),
+			hint ? el("div", { class: "hint", text: hint }) : null,
+		);
+	}
 	if (Array.isArray(value)) {
 		const field = renderArrayField(key, value, path, notify);
 		if (hint) field.append(el("div", { class: "hint", text: hint }));
@@ -3391,23 +3330,20 @@ function resolvedSiteMode(site) {
 	return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
-function previewHue(site, wallpaper = null) {
-	const configured = Number(site?.themeColor?.hue);
-	const fallback = Number.isFinite(configured) ? configured : 165;
-	if (site?.themeColor?.autoHue === false) return fallback;
+function previewRgb(site, wallpaper = null) {
+	const fallback = normalizeAdminRgb(site?.themeColor?.rgb);
+	if (site?.themeColor?.autoColor === false) return fallback;
 	const source = adminWallpaperPreviewSource(
 		wallpaper || adminActiveThemeSettings().wallpaper,
 	);
 	if (!source) return fallback;
-	if (adminAutoHueCache.has(source.src)) {
-		const cached = adminAutoHueCache.get(source.src);
-		return Number.isFinite(cached) ? cached : fallback;
+	if (adminAutoColorCache.has(source.src)) {
+		const cached = adminAutoColorCache.get(source.src);
+		return cached || fallback;
 	}
-	if (!adminAutoHuePending.has(source.src)) {
-		computeAdminImageHue(source.src).then((computed) => {
-			if (Number.isFinite(computed)) {
-				applyAdminAutoHueResult(source.src, computed);
-			}
+	if (!adminAutoColorPending.has(source.src)) {
+		computeAdminImageRgb(source.src).then((computed) => {
+			if (computed) applyAdminAutoColorResult(source.src, computed);
 		});
 	}
 	return fallback;
@@ -3420,14 +3356,14 @@ function buildPreviewSurface(site, mode, className = "", wallpaper = null) {
 	});
 	const resolvedWallpaper = wallpaper || adminActiveThemeSettings().wallpaper;
 	const autoSource =
-		site?.themeColor?.autoHue === false
+		site?.themeColor?.autoColor === false
 			? null
 			: adminWallpaperPreviewSource(resolvedWallpaper);
-	surface.dataset.autoHue = autoSource ? "1" : "0";
-	surface.dataset.hueSource = autoSource?.src || "";
+	surface.dataset.autoColor = autoSource ? "1" : "0";
+	surface.dataset.colorSource = autoSource?.src || "";
 	surface.style.setProperty(
-		"--theme-hue",
-		String(previewHue(site, resolvedWallpaper)),
+		"--theme-rgb",
+		adminRgbToCss(previewRgb(site, resolvedWallpaper)),
 	);
 	return surface;
 }
@@ -4017,7 +3953,7 @@ function openFooterPreview() {
 	const html = state.settingsDraft.footer ?? state.settings.footer ?? "";
 	const site = state.settings.site || {};
 	const mode = resolvedSiteMode(site);
-	const hue = previewHue(site, adminActiveThemeSettings().wallpaper);
+	const previewColor = previewRgb(site, adminActiveThemeSettings().wallpaper);
 	const { bodyEl, toolbarHost } = openPreviewModal({
 		title: "页脚 HTML 预览",
 		subtitle: "沙盒渲染，不执行脚本",
@@ -4036,7 +3972,7 @@ function openFooterPreview() {
 	const textColor = mode === "dark" ? "#95a89f" : "#64726b";
 	frame.setAttribute(
 		"srcdoc",
-		`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;}body{padding:20px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.7;color:${textColor};text-align:center;}a{color:hsl(${hue} 65% 42%);}img{max-width:100%;}</style></head><body>${html}</body></html>`,
+		`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;}body{padding:20px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.7;color:${textColor};text-align:center;}a{color:rgb(${previewColor.r}, ${previewColor.g}, ${previewColor.b});}img{max-width:100%;}</style></head><body>${html}</body></html>`,
 	);
 	surface.append(frame);
 	bodyEl.replaceChildren(surface);

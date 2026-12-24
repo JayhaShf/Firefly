@@ -8,20 +8,19 @@ import {
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import {
-	clearHueManualOverride,
+	clearThemeColorManualOverride,
 	getDefaultBannerCarouselEnabled,
 	getDefaultBannerTitleEnabled,
 	getDefaultCardBorderEnabled,
 	getDefaultCardFollowThemeEnabled,
 	getDefaultFullscreenLayout,
 	getDefaultGradientEnabled,
-	getDefaultHue,
 	getDefaultOverlayBlur,
 	getDefaultOverlayCardOpacity,
 	getDefaultOverlayOpacity,
 	getDefaultSakuraEnabled,
+	getDefaultThemeRgb,
 	getDefaultWavesEnabled,
-	getHue,
 	getStoredBannerCarouselEnabled,
 	getStoredBannerTitleEnabled,
 	getStoredCardBorderEnabled,
@@ -34,18 +33,21 @@ import {
 	getStoredSakuraEnabled,
 	getStoredWallpaperMode,
 	getStoredWavesEnabled,
-	markHueManualOverride,
+	getThemeRgb,
+	hexToRgb,
+	markThemeColorManualOverride,
+	rgbToHex,
 	setBannerCarouselEnabled,
 	setBannerTitleEnabled,
 	setCardBorderEnabled,
 	setCardFollowThemeEnabled,
 	setFullscreenLayout,
 	setGradientEnabled,
-	setHue,
 	setOverlayBlur,
 	setOverlayCardOpacity,
 	setOverlayOpacity,
 	setSakuraEnabled,
+	setThemeRgb,
 	setWallpaperMode,
 	setWavesEnabled,
 } from "@utils/setting-utils";
@@ -56,8 +58,12 @@ import {
 	displaySettingsConfig,
 	siteConfig,
 } from "@/config";
-import type { FullscreenWallpaperLayout, WALLPAPER_MODE } from "@/types/config";
-import { applyBackgroundHue } from "@/utils/background-hue-utils";
+import type {
+	FullscreenWallpaperLayout,
+	ThemeRgb,
+	WALLPAPER_MODE,
+} from "@/types/config";
+import { applyBackgroundColor } from "@/utils/background-color-utils";
 
 type OverlaySliderItem = {
 	key: "opacity" | "blur" | "cardOpacity";
@@ -74,8 +80,15 @@ type OverlaySliderItem = {
 
 type TabKey = "appearance" | "wallpaper" | "effects";
 
-let hue = $state(getHue());
-let defaultHue = $state(getDefaultHue());
+let themeRgb = $state<ThemeRgb>(getThemeRgb());
+let defaultRgb = $state<ThemeRgb>(getDefaultThemeRgb());
+let manualColorOverride = $state(false);
+const rgbChannels = [
+	{ key: "r" as const, label: "R" },
+	{ key: "g" as const, label: "G" },
+	{ key: "b" as const, label: "B" },
+];
+let themeHex = $derived(rgbToHex(themeRgb));
 let wallpaperMode: WALLPAPER_MODE = $state(backgroundWallpaper.mode);
 const defaultWallpaperMode = backgroundWallpaper.mode;
 let fullscreenLayout: FullscreenWallpaperLayout = $state(
@@ -323,29 +336,58 @@ let hasVisibleOverlaySlider = $derived(
 );
 
 onMount(() => {
-	const handleBackgroundHue = (event: Event) => {
-		const detail = (event as CustomEvent<{ hue: number }>).detail;
-		if (!detail || !Number.isFinite(detail.hue)) return;
-		defaultHue = detail.hue;
+	try {
+		manualColorOverride = window.localStorage.getItem("themeRgbManual") === "1";
+	} catch {
+		manualColorOverride = false;
+	}
+	const handleBackgroundColor = (event: Event) => {
+		const detail = (event as CustomEvent<{ rgb: ThemeRgb }>).detail;
+		if (!detail?.rgb) return;
+		defaultRgb = detail.rgb;
 		try {
-			if (window.localStorage.getItem("hueManual") !== "1") {
-				hue = detail.hue;
+			if (window.localStorage.getItem("themeRgbManual") !== "1") {
+				themeRgb = detail.rgb;
+				manualColorOverride = false;
 			}
 		} catch {
-			hue = detail.hue;
+			themeRgb = detail.rgb;
 		}
 	};
-	window.addEventListener("backgroundHueChange", handleBackgroundHue);
+	window.addEventListener("backgroundColorChange", handleBackgroundColor);
 	return () =>
-		window.removeEventListener("backgroundHueChange", handleBackgroundHue);
+		window.removeEventListener("backgroundColorChange", handleBackgroundColor);
 });
 
-function resetHue() {
-	clearHueManualOverride();
-	hue = getDefaultHue();
+function updateThemeRgb(next: ThemeRgb) {
+	themeRgb = {
+		r: Math.max(0, Math.min(255, Math.round(next.r))),
+		g: Math.max(0, Math.min(255, Math.round(next.g))),
+		b: Math.max(0, Math.min(255, Math.round(next.b))),
+	};
+	manualColorOverride = true;
+	markThemeColorManualOverride();
+	setThemeRgb(themeRgb);
+}
+
+function updateRgbChannel(channel: "r" | "g" | "b", rawValue: number | string) {
+	const value = Number(rawValue);
+	if (!Number.isFinite(value)) return;
+	updateThemeRgb({ ...themeRgb, [channel]: value });
+}
+
+function updateRgbFromHex(hex: string) {
+	const next = hexToRgb(hex);
+	if (next) updateThemeRgb(next);
+}
+
+function resetThemeColor() {
+	clearThemeColorManualOverride();
+	manualColorOverride = false;
+	themeRgb = getDefaultThemeRgb();
 	requestAnimationFrame(refreshAllRangeProgress);
 	requestAnimationFrame(() => {
-		void applyBackgroundHue({ force: true });
+		void applyBackgroundColor({ force: true });
 	});
 }
 
@@ -651,12 +693,6 @@ onMount(() => {
 });
 
 $effect(() => {
-	if (hue || hue === 0) {
-		setHue(hue);
-	}
-});
-
-$effect(() => {
 	if (wallpaperMode === WALLPAPER_OVERLAY) {
 		if (isOverlayOpacitySwitchable) {
 			setOverlayOpacity(overlayOpacity);
@@ -713,22 +749,38 @@ $effect(() => {
 		<div class="">
 			<div class="section-title">
 				{i18n(I18nKey.themeColor)}
-				<button aria-label="Reset to Default" class="btn-regular rounded-md active:scale-90"
-						class:opacity-0={hue === defaultHue} class:pointer-events-none={hue === defaultHue}
-						disabled={hue === defaultHue} aria-hidden={hue === defaultHue ? "true" : undefined} onclick={resetHue}>
+				<button aria-label="重置主题色" class="btn-regular rounded-md active:scale-90"
+						class:opacity-0={!manualColorOverride} class:pointer-events-none={!manualColorOverride}
+						disabled={!manualColorOverride} aria-hidden={!manualColorOverride ? "true" : undefined} onclick={resetThemeColor}>
 					<div class="text-(--btn-content)">
 						<Icon icon="fa7-solid:arrow-rotate-left" class="text-[0.75rem]"></Icon>
 					</div>
 				</button>
-				<div id="hueValue" class="transition bg-(--btn-regular-bg) rounded-md flex justify-center
+				<div id="rgbValue" class="transition bg-(--btn-regular-bg) rounded-md flex justify-center
 				font-bold items-center text-(--btn-content)">
-					{hue}
+					{themeHex.toUpperCase()}
 				</div>
 			</div>
-			<div class="hue-slider-shell w-full h-6 px-1 bg-[oklch(0.80_0.10_0)] dark:bg-[oklch(0.70_0.10_0)] rounded-md select-none">
-				<input aria-label={i18n(I18nKey.themeColor)} type="range" min="0" max="360" bind:value={hue}
-					   class="slider" id="colorSlider" step="5" style="width: 100%"
-					   oninput={() => markHueManualOverride()}>
+			<div class="rgb-picker">
+				<div class="rgb-picker-top">
+					<label class="rgb-swatch" title="打开 RGB 调色盘">
+						<input aria-label="RGB 调色盘" type="color" value={themeHex}
+							   oninput={(event) => updateRgbFromHex(event.currentTarget.value)}>
+					</label>
+					<span class="rgb-picker-hint">点击色块打开 RGB 调色盘，或拖动通道滑块</span>
+				</div>
+				{#each rgbChannels as channel}
+					<div class="rgb-row">
+						<span class="rgb-label">{channel.label}</span>
+						<input aria-label={`${channel.label} 通道`} type="range" min="0" max="255" step="1"
+							   value={themeRgb[channel.key]}
+							   style={`background-image: linear-gradient(90deg, rgb(${channel.key === "r" ? 0 : themeRgb.r}, ${channel.key === "g" ? 0 : themeRgb.g}, ${channel.key === "b" ? 0 : themeRgb.b}), rgb(${channel.key === "r" ? 255 : themeRgb.r}, ${channel.key === "g" ? 255 : themeRgb.g}, ${channel.key === "b" ? 255 : themeRgb.b}))`}
+							   oninput={(event) => updateRgbChannel(channel.key, event.currentTarget.value)}>
+						<input aria-label={`${channel.label} 数值`} class="rgb-number" type="number" min="0" max="255" step="1"
+							   value={themeRgb[channel.key]}
+							   oninput={(event) => updateRgbChannel(channel.key, event.currentTarget.value)}>
+					</div>
+				{/each}
 			</div>
 		</div>
 		{/if}
